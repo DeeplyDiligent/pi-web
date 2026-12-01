@@ -9,6 +9,11 @@ test("each E2E profile installs speech and inert-worker fixtures before it is re
       const context = {
         options,
         routes: [],
+        initScripts: [],
+        async addInitScript(fn) {
+          await new Promise((resolve) => setImmediate(resolve));
+          this.initScripts.push(fn);
+        },
         async route(pattern, handler) {
           // Routing is asynchronous: callers must not receive the context early.
           await new Promise((resolve) => setImmediate(resolve));
@@ -26,6 +31,7 @@ test("each E2E profile installs speech and inert-worker fixtures before it is re
   assert.equal(profiles.length, 2);
   for (const context of profiles) {
     assert.equal(context.options, options, "preserve caller options without injecting a service-worker blocker into sandboxed previews");
+    assert.equal(context.initScripts.length, 1);
     assert.equal(context.routes.length, 2);
     const [worker, { pattern, handler }] = context.routes;
     for (const path of ["/sw.js", "/sw.js?v=0.12.2"]) {

@@ -8,16 +8,18 @@ export async function createE2eContext(browser, options) {
   // Stub registration on top-level windows rather than using
   // serviceWorkers: "block", whose injected script throws in sandboxed file
   // previews. Offline/cache behavior is tested separately in public/sw.test.mjs.
-  await context.addInitScript(() => {
-    if (window !== window.top) return;
-    try {
-      if ("serviceWorker" in navigator && navigator.serviceWorker) {
-        navigator.serviceWorker.register = () => new Promise(() => {});
+  if (typeof context.addInitScript === "function") {
+    await context.addInitScript(() => {
+      if (window !== window.top) return;
+      try {
+        if ("serviceWorker" in navigator && navigator.serviceWorker) {
+          navigator.serviceWorker.register = () => new Promise(() => {});
+        }
+      } catch {
+        // Ignore origins without serviceWorker access.
       }
-    } catch {
-      // Ignore origins without serviceWorker access.
-    }
-  });
+    });
+  }
   await context.route(/\/sw\.js(?:\?.*)?$/, (route) => route.fulfill({
     status: 200,
     contentType: "application/javascript",
