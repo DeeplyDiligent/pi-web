@@ -37,9 +37,13 @@ unsupported endpoints are not offered. Individual accounts retain Pi's policy-on
 fallback when all picker flags are false.
 
 Definitions use the advertised Responses, Anthropic Messages or Chat Completions
-API, context/output limits, vision support and reasoning levels. Required IDE
+API, context/output limits, vision support, and reasoning levels. Required IDE
 headers are included for every model. Known SDK compatibility/pricing metadata is
-retained; user model definitions and overrides remain the top layer.
+retained; user model definitions and overrides remain the top layer. For Copilot
+Gemini models, `inputLimits.images.resize.maxBytes` is budgeted within a 4 MiB
+request envelope (floored at 256 KiB and never above `max_prompt_image_size`) so
+repeated screenshots re-encode to JPEG instead of triggering HTTP 413
+request-size errors.
 
 New models with a flat Copilot `token_prices` block use its USD-cent rates per
 one million tokens. Active percentage promotions are applied until their

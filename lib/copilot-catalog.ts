@@ -1,4 +1,4 @@
-import type { Api, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { Api, Model, ModelInputLimits, ModelThinkingLevel } from "@earendil-works/pi-ai";
 
 export const COPILOT_PROVIDER = "github-copilot";
 // Required for IDE-authenticated requests, including newly discovered models.
@@ -8,6 +8,13 @@ export const COPILOT_HEADERS = {
   "Editor-Plugin-Version": "copilot-chat/0.35.0",
   "Copilot-Integration-Id": "vscode-chat",
 };
+// Copilot's Gemini /chat/completions route rejects large request bodies with
+// HTTP 413 around 4-5 MiB even when each image is under max_prompt_image_size
+// (3 MiB). Budgeting Gemini's per-image resize limit within a 4 MiB request
+// envelope keeps screenshots at full resolution (via JPEG re-encoding) while
+// preventing 413 failures.
+const COPILOT_GEMINI_IMAGE_REQUEST_BUDGET_BYTES = 4 * 1024 * 1024;
+const COPILOT_MIN_PER_IMAGE_BUDGET_BYTES = 256 * 1024;
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -17,6 +24,43 @@ function positive(value: unknown): value is number {
 }
 function nonnegative(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isCopilotGemini(entry: Record<string, unknown>): boolean {
+  return (typeof entry.id === "string" && /^gemini-/i.test(entry.id))
+    || entry.vendor === "Google";
+}
+
+function copilotGeminiInputLimits(
+  entry: Record<string, unknown>,
+  limits: Record<string, unknown>,
+  visionEnabled: boolean,
+  known?: Model<Api>,
+): ModelInputLimits | undefined {
+  if (!visionEnabled || !isCopilotGemini(entry)) return known?.inputLimits;
+  const vision = record(limits.vision);
+  const singleImageCap = positive(vision.max_prompt_image_size)
+    ? Math.floor(vision.max_prompt_image_size)
+    : undefined;
+  const maxPromptImages = positive(vision.max_prompt_images)
+    ? Math.floor(vision.max_prompt_images)
+    : undefined;
+  const perImageBudget = maxPromptImages && maxPromptImages > 1
+    ? Math.max(COPILOT_MIN_PER_IMAGE_BUDGET_BYTES, Math.floor(COPILOT_GEMINI_IMAGE_REQUEST_BUDGET_BYTES / maxPromptImages))
+    : undefined;
+  const knownResize = known?.inputLimits?.images?.resize;
+  const knownMaxBytes = positive(knownResize?.maxBytes) ? Math.floor(knownResize.maxBytes) : undefined;
+  const caps = [knownMaxBytes, singleImageCap, perImageBudget].filter((v): v is number => v !== undefined);
+  const maxBytes = caps.length ? Math.min(...caps) : undefined;
+  if (maxBytes === undefined && maxPromptImages === undefined) return known?.inputLimits;
+  return {
+    ...known?.inputLimits,
+    images: {
+      ...known?.inputLimits?.images,
+      ...(maxPromptImages !== undefined ? { maxPerRequest: maxPromptImages } : {}),
+      ...(maxBytes !== undefined ? { resize: { ...knownResize, maxBytes } } : {}),
+    },
+  };
 }
 
 /** Copilot prices are USD cents per one million tokens in its flat-rate tier. */
@@ -126,6 +170,7 @@ export function parseCopilotCatalog(
     // because Pi stores one price tuple rather than context-threshold prices.
     const catalogCost = known?.cost ?? copilotCost(entry);
     if (!known && !catalogCost) unknownPricing.push(entry.id as string);
+    const inputLimits = copilotGeminiInputLimits(entry, limits, supports.vision === true, known);
     models.set(entry.id as string, {
       ...(known ?? {}),
       id: entry.id as string,
@@ -135,6 +180,7 @@ export function parseCopilotCatalog(
       api,
       reasoning,
       input: supports.vision === true ? ["text", "image"] : ["text"],
+      ...(inputLimits ? { inputLimits } : {}),
       contextWindow: limits.max_context_window_tokens,
       maxTokens: Math.min(limits.max_output_tokens, limits.max_context_window_tokens),
       cost: catalogCost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
