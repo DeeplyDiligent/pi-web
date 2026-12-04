@@ -6,6 +6,12 @@
   <img src="https://img.shields.io/badge/Next.js-TypeScript-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Agent-pi%20UI-c084fc?style=for-the-badge" alt="" />
 </p>
 
+<p align="center">
+  <a href="https://pi.deepb.com.au">
+    <img src=".github/launch-button.svg" alt="Open Pi Web" />
+  </a>
+</p>
+
 ## Overview
 
 Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi), using your existing local pi configuration, sessions, models, and tools with structured Markdown and project navigation.
