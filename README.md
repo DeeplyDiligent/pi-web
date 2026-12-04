@@ -6,14 +6,33 @@
   <img src="https://img.shields.io/badge/Next.js-TypeScript-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Agent-pi%20UI-c084fc?style=for-the-badge" alt="" />
 </p>
 
+## Overview
 
-[中文文档](./docs/README.zh-CN.md) | [日本語](./docs/README.ja.md) | [Русский](./docs/README.ru.md)
+Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi), using your existing local pi configuration, sessions, models, and tools with structured Markdown and project navigation.
 
-Local browser UI for the [pi coding agent](https://github.com/earendil-works/pi). Pi Web uses the same local configuration and session files as pi, so you can browse and resume conversations, run agent turns, configure models and resources, and inspect project files from a browser.
+## Features
 
-**[Try the interactive demo →](https://agegr.github.io/pi-web/)** The real Pi Web UI runs entirely in your browser, with sample sessions, files and models. There is nothing to install; replies are pre-written and no model is called.
+- Full browser interface for live pi coding agent sessions, tool calls, and Markdown output.
+- Supports local and LAN hosting (`dev:lan`, `start:lan`) as well as Docker Compose.
+- Interactive web demo, multi-language docs (English, Chinese, Japanese, Russian), and E2E tests.
 
-![Pi Web displaying a pi session with structured Markdown, tool calls, and project navigation](https://raw.githubusercontent.com/agegr/pi-web/main/docs/screenshot2.png)
+## Getting Started
+
+```bash
+npm install
+npm run dev      # Start local dev server
+npm run build    # Production build
+npm start        # Start production server
+```
+
+## Project Layout
+
+- `app/` & `components/` — Next.js application routes and React UI components
+- `bin/` — CLI launcher entry points
+- `docs/` & `demo/` — Multi-language documentation and interactive demo
+- `e2e/` & `Dockerfile` — End-to-end tests and container setup
+
+---
 
 ## Features
 
