@@ -1,4 +1,11 @@
-# Pi Web
+<p align="center">
+  <img src=".github/banner.svg" alt="PI WEB" width="100%" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Next.js-TypeScript-000000?style=for-the-badge&logo=nextdotjs&logoColor=white" alt="" /> <img src="https://img.shields.io/badge/Agent-pi%20UI-c084fc?style=for-the-badge" alt="" />
+</p>
+
 
 [中文文档](./docs/README.zh-CN.md) | [日本語](./docs/README.ja.md) | [Русский](./docs/README.ru.md)
 
