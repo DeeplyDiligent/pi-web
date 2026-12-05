@@ -398,7 +398,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     session, sessionRunning, newSessionCwd, newSessionDraftKey, initialNewSessionChoices, onNewSessionChoicesChange, onAgentEnd: wrappedOnAgentEnd, onSessionEnded, onToolEnd, onAttentionNeeded, onSessionCreated, onSessionForked, onSideSession,
     modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsPanelOpen,
     onOpenSettings, onDebugSnapshotReaderChange, t,
-    deferInitialScroll: Boolean(pendingScrollRestore),
+    deferInitialScroll: Boolean(pendingScrollRestore || searchTarget),
   });
   const isStreaming = useStreamingSelector(streamingStore, selectIsStreaming);
   const sessionBusy = agentRunning || bashRunning || editingMessage;

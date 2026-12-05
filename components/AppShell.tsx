@@ -1059,7 +1059,11 @@ export function AppShell({ onSignOut }: { onSignOut?: () => void }) {
   }, [activeCwd, changeFileWorkspace, invalidateWorkspaceRestore, newSessionCwd, router, selectedSession, restoreWorkspaceContext]);
 
   const handleSelectSession = useCallback((session: SessionInfo, isRestore = false, entryId?: string, blockIndex?: number, options?: SelectSessionOptions) => {
-    setSearchTarget(entryId ? { sessionId: session.id, entryId, blockIndex } : null);
+    setSearchTarget((current) =>
+      entryId
+        ? { sessionId: session.id, entryId, blockIndex }
+        : (isRestore && current?.sessionId === session.id ? current : null),
+    );
     invalidateWorkspaceRestore();
     const activeDraftKey = activeNewSessionDraftKeyRef.current;
     const activeDraftCwd = newSessionCwd ?? (selectedSession === null ? activeCwd : null);
@@ -1113,6 +1117,50 @@ export function AppShell({ onSignOut }: { onSignOut?: () => void }) {
       router.replace(`?session=${encodeURIComponent(session.id)}`, { scroll: false });
     }
   }, [activeCwd, changeFileWorkspace, invalidateWorkspaceRestore, router, isMobile, newSessionCwd, selectedSession]);
+
+  // Intercept clicks on same-origin Pi Web session links (e.g. ?session=<id>&entry=<eid>)
+  // so clicking a chat link swaps directly to that session and highlights the message
+  // instead of opening a new browser tab.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      let parsed: URL;
+      try {
+        parsed = new URL(anchor.href, window.location.href);
+      } catch {
+        return;
+      }
+      if (parsed.origin !== window.location.origin) return;
+      const targetSessionId = parsed.searchParams.get("session")?.trim();
+      if (!targetSessionId) return;
+      const targetEntryId = parsed.searchParams.get("entry")?.trim() || undefined;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const openTarget = (sessions: SessionInfo[]) => {
+        const match = sessions.find((s) => s.id === targetSessionId);
+        if (match) {
+          handleSelectSession(match, false, targetEntryId);
+          return true;
+        }
+        return false;
+      };
+
+      if (openTarget(sessionCatalog)) return;
+      void fetch("/api/sessions")
+        .then((r) => (r.ok ? (r.json() as Promise<{ sessions: SessionInfo[] }>) : null))
+        .then((d) => {
+          if (d?.sessions) openTarget(d.sessions);
+        })
+        .catch(() => {});
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [handleSelectSession, sessionCatalog]);
 
   const handleNewSession = useCallback((sessionId: string, cwd: string, projectKey?: string | null, options?: NewSessionOptions) => {
     invalidateWorkspaceRestore();
