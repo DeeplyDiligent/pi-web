@@ -736,30 +736,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     onSearchTargetHandled?.(pendingSearchScroll);
   }, [pendingSearchScroll, searchTarget, searchMessage, scrollContainerRef, scrollToMessage, onSearchTargetHandled]);
 
-  // IntersectionObserver on the bottom sentinel when viewing a middle window
-  // (e.g. from a deep link). Lazily loads newer pages downward.
-  useEffect(() => {
-    const container = scrollContainerRef.current;
-    if (carMode || !newerSentinel || !container || !hasNewerMessages || !newerCursor) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries[0]?.isIntersecting) return;
-        if (loadingNewerRef.current) return;
-        if (newerCursor === requestedNewerCursorRef.current) return;
-        const sid = session?.id ?? sessionIdRef.current;
-        if (!sid) return;
-        loadingNewerRef.current = true;
-        requestedNewerCursorRef.current = newerCursor;
-        void loadContext(sid, activeLeafId, null, { after: newerCursor }).finally(() => {
-          loadingNewerRef.current = false;
-        });
-      },
-      { root: container, threshold: 0 },
-    );
-    observer.observe(newerSentinel);
-    return () => observer.disconnect();
-  }, [carMode, newerSentinel, hasNewerMessages, newerCursor, session, activeLeafId, loadContext, sessionIdRef, scrollContainerRef]);
-
   // IntersectionObserver on the sentinel div at the top of the message list.
   // When it becomes visible, load the next page of older messages.
   useEffect(() => {
@@ -797,6 +773,30 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [carMode, sentinel, visibleCount, historyCursor, hasEarlierMessages, session, loadOlderPage, sessionIdRef, scrollContainerRef]);
+
+  // IntersectionObserver on the bottom sentinel when viewing a middle window
+  // (e.g. from a deep link). Lazily loads newer pages downward.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (carMode || !newerSentinel || !container || !hasNewerMessages || !newerCursor) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        if (loadingNewerRef.current) return;
+        if (newerCursor === requestedNewerCursorRef.current) return;
+        const sid = session?.id ?? sessionIdRef.current;
+        if (!sid) return;
+        loadingNewerRef.current = true;
+        requestedNewerCursorRef.current = newerCursor;
+        void loadContext(sid, activeLeafId, null, { after: newerCursor }).finally(() => {
+          loadingNewerRef.current = false;
+        });
+      },
+      { root: container, threshold: 0 },
+    );
+    observer.observe(newerSentinel);
+    return () => observer.disconnect();
+  }, [carMode, newerSentinel, hasNewerMessages, newerCursor, session, activeLeafId, loadContext, sessionIdRef, scrollContainerRef]);
 
   // Keep the rendered window at least as large as what's loaded, so prepended
   // (older) pages stay visible instead of being sliced off the top.
