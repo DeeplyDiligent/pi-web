@@ -1057,21 +1057,24 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
 
   // Keep scroll anchored when a live turn completes and its flat tool-call
   // messages fold into a collapsed ProcessDetailsGroup. While the live tail is
-  // active we track distance from the content bottom (excluding the prompt
-  // anchor spacer); on the exact frame the live tail ends, we restore that
-  // distance before paint so the final answer stays at the same viewport Y.
+  // active we track the viewport Y of the final answer's top edge (immune to
+  // streaming growth, code blocks, or footers below); on the exact frame the
+  // live tail ends, we restore that exact viewport Y before paint.
   const isLiveTailActive = sessionBusy || isStreaming;
-  const liveTailScrollRef = useRef<{ distFromBottom: number; belowUserMsg: boolean } | null>(null);
+  const liveTailScrollRef = useRef<{ answerViewportTop: number; belowUserMsg: boolean } | null>(null);
   const wasLiveTailActiveRef = useRef(false);
   const captureLiveTailScroll = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
-    const spacerH = promptAnchorSpacerRef.current?.offsetHeight ?? 0;
-    const contentH = Math.max(0, container.scrollHeight - spacerH);
+    const answerEl = container.querySelector<HTMLElement>('[data-live-answer="1"]')
+      ?? Array.from(container.querySelectorAll<HTMLElement>(".transcript-rows > [data-message-key]")).at(-1)
+      ?? null;
+    if (!answerEl) return;
+    const containerTop = container.getBoundingClientRect().top;
     const userRect = lastUserMsgRef.current?.getBoundingClientRect();
-    const belowUserMsg = userRect ? userRect.top < container.getBoundingClientRect().top + 80 : true;
+    const belowUserMsg = userRect ? userRect.top < containerTop + 80 : true;
     liveTailScrollRef.current = {
-      distFromBottom: contentH - container.scrollTop,
+      answerViewportTop: answerEl.getBoundingClientRect().top - containerTop,
       belowUserMsg,
     };
   }, [lastUserMsgRef, scrollContainerRef]);
@@ -1092,7 +1095,12 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       const snap = liveTailScrollRef.current;
       liveTailScrollRef.current = null;
       if (snap && snap.belowUserMsg && container) {
-        container.scrollTop = Math.max(0, container.scrollHeight - snap.distFromBottom);
+        const answerEl = Array.from(container.querySelectorAll<HTMLElement>(".transcript-rows > [data-message-key]")).at(-1);
+        if (answerEl) {
+          const containerTop = container.getBoundingClientRect().top;
+          const answerDocTop = answerEl.getBoundingClientRect().top - containerTop + container.scrollTop;
+          container.scrollTop = Math.max(0, answerDocTop - snap.answerViewportTop);
+        }
       }
     }
   }, [isLiveTailActive, messages.length, captureLiveTailScroll, scrollContainerRef]);
@@ -1553,7 +1561,9 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
               );
             })()}
             {isStreaming && hasStreamingContent && (
-              <StreamingReply store={streamingStore} onCommit={updatePromptAnchor} toolResults={toolResultsMap} modelNames={modelNames} cwd={messageCwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} />
+              <div data-live-answer="1">
+                <StreamingReply store={streamingStore} onCommit={updatePromptAnchor} toolResults={toolResultsMap} modelNames={modelNames} cwd={messageCwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} />
+              </div>
             )}
 
             {(agentRunning || isCompacting) && !hasStreamingContent && (agentPhase || isCompacting) && (
