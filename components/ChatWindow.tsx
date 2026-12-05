@@ -1055,10 +1055,53 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     scrollUserMsgToTop,
   ]);
 
+  // Keep scroll anchored when a live turn completes and its flat tool-call
+  // messages fold into a collapsed ProcessDetailsGroup. While the live tail is
+  // active we track distance from the content bottom (excluding the prompt
+  // anchor spacer); on the exact frame the live tail ends, we restore that
+  // distance before paint so the final answer stays at the same viewport Y.
+  const isLiveTailActive = sessionBusy || isStreaming;
+  const liveTailScrollRef = useRef<{ distFromBottom: number; belowUserMsg: boolean } | null>(null);
+  const wasLiveTailActiveRef = useRef(false);
+  const captureLiveTailScroll = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const spacerH = promptAnchorSpacerRef.current?.offsetHeight ?? 0;
+    const contentH = Math.max(0, container.scrollHeight - spacerH);
+    const userRect = lastUserMsgRef.current?.getBoundingClientRect();
+    const belowUserMsg = userRect ? userRect.top < container.getBoundingClientRect().top + 80 : true;
+    liveTailScrollRef.current = {
+      distFromBottom: contentH - container.scrollTop,
+      belowUserMsg,
+    };
+  }, [lastUserMsgRef, scrollContainerRef]);
+
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    if (isLiveTailActive) {
+      wasLiveTailActiveRef.current = true;
+      captureLiveTailScroll();
+      if (!container) return;
+      container.addEventListener("scroll", captureLiveTailScroll, { passive: true });
+      return () => {
+        container.removeEventListener("scroll", captureLiveTailScroll);
+      };
+    }
+    if (wasLiveTailActiveRef.current) {
+      wasLiveTailActiveRef.current = false;
+      const snap = liveTailScrollRef.current;
+      liveTailScrollRef.current = null;
+      if (snap && snap.belowUserMsg && container) {
+        container.scrollTop = Math.max(0, container.scrollHeight - snap.distFromBottom);
+      }
+    }
+  }, [isLiveTailActive, messages.length, captureLiveTailScroll, scrollContainerRef]);
+
   // Each streamed chunk StreamingReply commits, and the bubble coming and going.
   const updatePromptAnchor = useCallback(() => {
     promptAnchorUpdateRef.current?.();
-  }, []);
+    if (wasLiveTailActiveRef.current) captureLiveTailScroll();
+  }, [captureLiveTailScroll]);
   useLayoutEffect(updatePromptAnchor, [isStreaming, hasStreamingContent, updatePromptAnchor]);
 
   const availableThinkingLevels = displayModelValue
