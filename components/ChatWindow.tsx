@@ -224,11 +224,52 @@ function getUserInputText(message: AgentMessage): string | null {
   return text.length > 0 ? text : null;
 }
 
-function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, cacheMisses, defaultExpanded = false, reveal = false, children, t }: { messageCount: number; toolCallCount: number; durationMs?: number; cost?: number; cacheMisses?: CacheMissSummary; defaultExpanded?: boolean; reveal?: boolean; children: ReactNode; t: (key: string, params?: Record<string, string | number>) => string }) {
+function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, cacheMisses, defaultExpanded = false, reveal = false, scrollContainerRef, children, t }: { messageCount: number; toolCallCount: number; durationMs?: number; cost?: number; cacheMisses?: CacheMissSummary; defaultExpanded?: boolean; reveal?: boolean; scrollContainerRef?: React.RefObject<HTMLDivElement | null>; children: ReactNode; t: (key: string, params?: Record<string, string | number>) => string }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const prevDefaultExpandedRef = useRef(defaultExpanded);
+  const pendingScrollAdjustRef = useRef<{ beforeHeight: number; beforeScrollTop: number; beforeTop: number } | null>(null);
+
   useLayoutEffect(() => {
     if (reveal) setExpanded(true);
   }, [reveal]);
+
+  // Keep scroll anchored when process details auto-collapse as the final answer
+  // completes: measure while still expanded, collapse, then shift scrollTop up
+  // by the removed height before the browser paints.
+  useLayoutEffect(() => {
+    const container = scrollContainerRef?.current;
+    const wrapper = wrapperRef.current;
+
+    if (pendingScrollAdjustRef.current && !expanded) {
+      const pending = pendingScrollAdjustRef.current;
+      pendingScrollAdjustRef.current = null;
+      if (container && wrapper) {
+        const afterHeight = wrapper.getBoundingClientRect().height;
+        const delta = pending.beforeHeight - afterHeight;
+        if (delta > 0 && pending.beforeTop < container.getBoundingClientRect().top) {
+          container.scrollTop = Math.max(0, pending.beforeScrollTop - delta);
+        }
+      }
+    }
+
+    if (prevDefaultExpandedRef.current !== defaultExpanded) {
+      prevDefaultExpandedRef.current = defaultExpanded;
+      if (!defaultExpanded && expanded && !reveal) {
+        if (container && wrapper) {
+          const rect = wrapper.getBoundingClientRect();
+          pendingScrollAdjustRef.current = {
+            beforeHeight: rect.height,
+            beforeScrollTop: container.scrollTop,
+            beforeTop: rect.top,
+          };
+        }
+        setExpanded(false);
+      } else if (defaultExpanded && !expanded) {
+        setExpanded(true);
+      }
+    }
+  }, [defaultExpanded, expanded, reveal, scrollContainerRef]);
   // The chevron already says this folds; the words stay in the accessible name.
   const parts = [`${messageCount} ${t(messageCount === 1 ? "chat.message" : "chat.messages")}`];
   if (toolCallCount > 0) parts.push(`${toolCallCount} ${t(toolCallCount === 1 ? "chat.toolCall" : "chat.toolCalls")}`);
@@ -239,7 +280,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, durationMs, cost, ca
   const cacheMissText = cacheMisses && !(expanded || reveal) ? cacheMissSummaryText(t, cacheMisses) : undefined;
 
   return (
-    <div style={{ marginBottom: 14 }}>
+    <div ref={wrapperRef} style={{ marginBottom: 14 }}>
       <button
         type="button"
         aria-expanded={expanded || reveal}
@@ -330,7 +371,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   const [restoreAnchorReady, setRestoreAnchorReady] = useState(false);
 
   const {
-    loading, error, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, earlierTurnCount, streamingStore,
+    loading, error, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, newerCursor, hasNewerMessages, earlierTurnCount, streamingStore,
     agentRunning, bashRunning, pendingBash, modelNames, modelList, modelError, missingCwd, canForkMissingCwd, modelScopeWarnings, isModelScopeActive, allModelList, modelThinkingLevels, modelThinkingLevelMaps, toolPreset, thinkingLevel,
     retryInfo, contextUsage, forkingEntryId, editingMessage,
     isCompacting, compactError, compactResult, displayModel: displayModelValue, modelSwitching, sessionStats,
@@ -517,6 +558,9 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   // renders: the page lands, and loadingOlderRef clears, a moment before that
   // render, and an observer report in between still holds this cursor.
   const requestedCursorRef = useRef<string | null>(null);
+  const [newerSentinel, setNewerSentinel] = useState<HTMLDivElement | null>(null);
+  const loadingNewerRef = useRef(false);
+  const requestedNewerCursorRef = useRef<string | null>(null);
   const loadOlderPage = useCallback(async (sid: string, before: string, options?: { tail?: number; signal?: AbortSignal }) => {
     requestedCursorRef.current = before;
     const context = await loadContext(sid, activeLeafId, before, options);
@@ -651,12 +695,15 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     const locate = async () => {
       const history = searchHistoryRef.current;
       let found = history.entryIds.includes(searchTarget.entryId);
-      if (!found && !sessionBusy && history.hasEarlierMessages && history.historyCursor && !loadingOlderRef.current) {
+      if (!found && !sessionBusy && !loadingOlderRef.current) {
         loadingOlderRef.current = true;
-        const container = scrollContainerRef.current;
-        if (container) prevScrollDistanceRef.current = captureScrollDistance(container.scrollHeight, container.scrollTop);
-        // ponytail: one extra page of 200 entries; deeper or other-branch hits just open the session.
-        const context = await loadOlderPage(searchTarget.sessionId, history.historyCursor, { tail: 200, signal: controller.signal });
+        // Load a centered window (~25 entries before and after) instead of
+        // fetching the entire conversation up to the target entry.
+        const context = await loadContext(searchTarget.sessionId, activeLeafId, null, {
+          around: searchTarget.entryId,
+          tail: 50,
+          signal: controller.signal,
+        });
         loadingOlderRef.current = false;
         found = Boolean(context?.entryIds.includes(searchTarget.entryId));
       }
@@ -671,12 +718,13 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     };
     void locate();
     return () => controller.abort();
-  }, [searchTarget, loading, sessionBusy, loadOlderPage, onSearchTargetHandled, scrollContainerRef]);
+  }, [searchTarget, loading, sessionBusy, activeLeafId, loadContext, onSearchTargetHandled]);
 
   useLayoutEffect(() => {
     if (!pendingSearchScroll || pendingSearchScroll !== searchTarget) return;
     const selector = `[data-entry-id="${CSS.escape(pendingSearchScroll.entryId)}"]`;
-    const element = scrollContainerRef.current?.querySelector<HTMLElement>(searchMessage?.role === "user" ? selector : `${selector} [data-search-target]`);
+    const element = scrollContainerRef.current?.querySelector<HTMLElement>(searchMessage?.role === "user" ? selector : `${selector} [data-search-target]`)
+      ?? scrollContainerRef.current?.querySelector<HTMLElement>(selector);
     if (element) {
       scrollToMessage(element);
       element.animate([
@@ -687,6 +735,30 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     setPendingSearchScroll(null);
     onSearchTargetHandled?.(pendingSearchScroll);
   }, [pendingSearchScroll, searchTarget, searchMessage, scrollContainerRef, scrollToMessage, onSearchTargetHandled]);
+
+  // IntersectionObserver on the bottom sentinel when viewing a middle window
+  // (e.g. from a deep link). Lazily loads newer pages downward.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (carMode || !newerSentinel || !container || !hasNewerMessages || !newerCursor) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        if (loadingNewerRef.current) return;
+        if (newerCursor === requestedNewerCursorRef.current) return;
+        const sid = session?.id ?? sessionIdRef.current;
+        if (!sid) return;
+        loadingNewerRef.current = true;
+        requestedNewerCursorRef.current = newerCursor;
+        void loadContext(sid, activeLeafId, null, { after: newerCursor }).finally(() => {
+          loadingNewerRef.current = false;
+        });
+      },
+      { root: container, threshold: 0 },
+    );
+    observer.observe(newerSentinel);
+    return () => observer.disconnect();
+  }, [carMode, newerSentinel, hasNewerMessages, newerCursor, session, activeLeafId, loadContext, sessionIdRef, scrollContainerRef]);
 
   // IntersectionObserver on the sentinel div at the top of the message list.
   // When it becomes visible, load the next page of older messages.
@@ -1374,12 +1446,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                       key={`process-group-${messageKeys[groupStartIdx]}`}
                       ref={processRefIdx === undefined ? undefined : (el) => { messageRefs.current[processRefIdx] = el; }}
                     >
-                      {/* Re-key on answer availability: useState reads defaultExpanded only
-                          on mount, so a turn first rendered without an answer (expanded)
-                          would otherwise stay open once its answer shows up, e.g. when
-                          switching between an answered and an unanswered leaf of the same
-                          turn. Manual toggles survive every other re-render. */}
-                      <ProcessDetailsGroup key={answered ? "answered" : "unanswered"} messageCount={processMessageCount} toolCallCount={processToolCount} durationMs={turnDurationMs} cost={sumCost(foldedMessages)} cacheMisses={summarizeCacheMisses(foldedMessages)} defaultExpanded={!answered} reveal={revealProcess} t={t}>
+                      <ProcessDetailsGroup messageCount={processMessageCount} toolCallCount={processToolCount} durationMs={turnDurationMs} cost={sumCost(foldedMessages)} cacheMisses={summarizeCacheMisses(foldedMessages)} defaultExpanded={!answered} reveal={revealProcess} scrollContainerRef={scrollContainerRef} t={t}>
                         {processViews}
                       </ProcessDetailsGroup>
                     </div>,
@@ -1422,6 +1489,23 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                     </div>
                   )}
                   <div ref={attachTranscriptRows} className="transcript-rows">{rendered.slice(startIndex)}</div>
+                  {hasNewerMessages && (
+                    <div ref={setNewerSentinel} className="py-3 flex items-center justify-center gap-3 text-xs text-text-muted">
+                      <span>Loading newer messages…</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sid = session?.id ?? sessionIdRef.current;
+                          if (!sid) return;
+                          requestedNewerCursorRef.current = null;
+                          void loadContext(sid, activeLeafId, null).then(() => scrollToBottom("instant"));
+                        }}
+                        className="underline hover:text-text-primary cursor-pointer"
+                      >
+                        Jump to latest
+                      </button>
+                    </div>
+                  )}
                 </>
               );
             })()}

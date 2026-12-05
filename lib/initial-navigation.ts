@@ -3,6 +3,7 @@ import type { TabOpen } from "./tab-session";
 export interface InitialNavigation {
   requestedCwd: string | null;
   sessionId: string | null;
+  entryId?: string | null;
   /** `sessionId` is this tab's memory (`withTabOpen`), not the URL's `?session=`. */
   sessionFromTab?: boolean;
   sidebarCollapsed: boolean;
@@ -12,10 +13,13 @@ export function getInitialNavigation(
   searchParams: Pick<URLSearchParams, "get">,
 ): InitialNavigation {
   const requestedCwd = searchParams.get("cwd")?.trim() || null;
+  const sessionId = requestedCwd ? null : (searchParams.get("session") || null);
+  const entryId = sessionId ? (searchParams.get("entry")?.trim() || null) : null;
 
   return {
     requestedCwd,
-    sessionId: requestedCwd ? null : (searchParams.get("session") || null),
+    sessionId,
+    ...(entryId ? { entryId } : {}),
     sidebarCollapsed: searchParams.get("sidebar") === "collapsed",
   };
 }

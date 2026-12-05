@@ -90,6 +90,8 @@ export interface SessionData {
     entryIds: string[];
     oldestEntryId: string | null;
     hasMore: boolean;
+    newestEntryId?: string | null;
+    hasNewer?: boolean;
     turnsBefore: number;
     thinkingLevel: string;
     model: { provider: string; modelId: string } | null;
@@ -483,6 +485,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [liveUserEntryIds, setLiveUserEntryIds] = useState<ReadonlyMap<AgentMessage, string>>(() => new Map());
   const [historyCursor, setHistoryCursor] = useState<string | null>(null);
   const [hasEarlierMessages, setHasEarlierMessages] = useState(false);
+  const [newerCursor, setNewerCursor] = useState<string | null>(null);
+  const [hasNewerMessages, setHasNewerMessages] = useState(false);
   const [earlierTurnCount, setEarlierTurnCount] = useState(0);
   // Outside React state: a streamed chunk must not re-render the whole chat (see StreamingStore).
   const [streamingStore] = useState(createStreamingStore);
@@ -938,6 +942,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setEntryIds(next.entryIds);
         setHistoryCursor(d.context.oldestEntryId);
         setHasEarlierMessages(d.context.hasMore);
+        setNewerCursor(d.context.newestEntryId ?? null);
+        setHasNewerMessages(Boolean(d.context.hasNewer));
         setEarlierTurnCount(d.context.turnsBefore ?? 0);
       }
       // Tool-preset state is independent of the view cache: it must be applied
@@ -1022,23 +1028,67 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     return await flight;
   }, [applyLiveUsage, setToolPresetState, syncLiveModel]);
 
-  const loadContext = useCallback(async (sid: string, leafId: string | null, before?: string | null, options?: { tail?: number; signal?: AbortSignal }) => {
+  const loadContext = useCallback(async (sid: string, leafId: string | null, before?: string | null, options?: { tail?: number; around?: string; after?: string; signal?: AbortSignal }) => {
     const generation = historyGenerationRef.current;
     try {
       const params = new URLSearchParams({ deferThinking: "1", deferMedia: "1" });
       if (leafId) params.set("leafId", leafId);
       // Page upward: ask the server for the `tail` ancestors preceding `before`,
-      // then prepend them. Omitting `before` fetches the most-recent `tail`.
+      // then prepend them. `around` loads a centered window; `after` pages downward.
       if (before) params.set("before", before);
+      else if (options?.around) params.set("around", options.around);
+      else if (options?.after) params.set("after", options.after);
       if (options?.tail) params.set("tail", String(options.tail));
       const url = `/api/sessions/${encodeURIComponent(sid)}/context?${params}`;
       const res = await fetch(url, { signal: options?.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const d = await res.json() as { context: SessionData["context"] };
       if (sessionIdRef.current !== sid || generation !== historyGenerationRef.current || options?.signal?.aborted || !sessionHookMountedRef.current) return;
+
+      if (options?.around) {
+        // If the target entry wasn't on the active branch, keep the current window intact.
+        if ((d.context.entryIds?.length ?? 0) === 0) return d.context;
+        setHistoryCursor(d.context.oldestEntryId);
+        setHasEarlierMessages(d.context.hasMore);
+        setNewerCursor(d.context.newestEntryId ?? null);
+        setHasNewerMessages(Boolean(d.context.hasNewer));
+        setEarlierTurnCount(d.context.turnsBefore ?? 0);
+        setData((prev) => (prev && prev.sessionId === sid ? { ...prev, context: d.context } : prev));
+        setMessages(d.context.messages);
+        setEntryIds(d.context.entryIds ?? []);
+        return d.context;
+      }
+
+      if (options?.after) {
+        setNewerCursor(d.context.newestEntryId ?? null);
+        setHasNewerMessages(Boolean(d.context.hasNewer));
+        if (d.context.messages.length > 0) {
+          setData((prev) => {
+            if (!prev || prev.sessionId !== sid) return prev;
+            return {
+              ...prev,
+              context: {
+                ...prev.context,
+                messages: [...prev.context.messages, ...d.context.messages],
+                entryIds: [...prev.context.entryIds, ...d.context.entryIds],
+                newestEntryId: d.context.newestEntryId ?? null,
+                hasNewer: Boolean(d.context.hasNewer),
+              },
+            };
+          });
+          setMessages((prev) => [...prev, ...d.context.messages]);
+          setEntryIds((prev) => [...prev, ...(d.context.entryIds ?? [])]);
+        }
+        return d.context;
+      }
+
       setHistoryCursor(d.context.oldestEntryId);
       setHasEarlierMessages(d.context.hasMore);
       setEarlierTurnCount(d.context.turnsBefore ?? 0);
+      if (!before) {
+        setNewerCursor(d.context.newestEntryId ?? null);
+        setHasNewerMessages(Boolean(d.context.hasNewer));
+      }
       setData((prev) => {
         if (!prev || prev.sessionId !== sid) return prev;
         const context = before ? {
@@ -3550,6 +3600,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setEntryIds(cached.entryIds);
         setHistoryCursor(cached.oldestEntryId);
         setHasEarlierMessages(cached.hasMore);
+        setNewerCursor(null);
+        setHasNewerMessages(false);
         setEarlierTurnCount(cached.turnsBefore);
         setError(null);
         setLoading(false);
@@ -3804,7 +3856,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   return {
     // State
-    data, loading, error, activeLeafId, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, earlierTurnCount, streamingStore,
+    data, loading, error, activeLeafId, messages, activeToolResults, toolClocks, entryIds, messageKeys, liveUserEntryIds, historyCursor, hasEarlierMessages, newerCursor, hasNewerMessages, earlierTurnCount, streamingStore,
     agentRunning, modelNames, modelList, modelError, missingCwd, canForkMissingCwd, modelScopeWarnings, isModelScopeActive, allModelList, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolPreset, thinkingLevel,
     retryInfo, contextUsage, systemPrompt, forkingEntryId, editingMessage,
     isCompacting, compactError, compactResult, currentModel, displayModel, modelSwitching, sessionStats, autoCompactionEnabled,

@@ -788,6 +788,10 @@ export interface BuildSessionContextOptions {
   deferToolResultImages?: boolean;
   tail?: number;
   excludeLeaf?: boolean;
+  /** Deep-link: return a centered window of `tail` visible entries around this entry id. */
+  around?: string;
+  /** Forward pagination: return up to `tail` visible entries strictly after this entry id. */
+  after?: string;
   /** Session id used to build lazy URLs for historical tool-result images. */
   sessionId?: string;
 }
@@ -797,13 +801,29 @@ export function buildSessionContext(
   leafId?: string | null,
   options: BuildSessionContextOptions = {},
 ): SessionContext {
-  const { tail, excludeLeaf } = options;
+  const { tail, excludeLeaf, around, after } = options;
   // History pages retain the original branch order, including compacted messages.
   // SDK context filtering can drop a page's messages when firstKeptEntryId is outside it.
-  const sliced = leafId === null ? [] : sliceActiveBranch(
-    entries, leafId ?? null, tail && tail > 0 ? tail : entries.length, excludeLeaf,
-  );
-  const hasMore = Boolean(tail && tail > 0 && sliced[0]?.parentId);
+  let sliced: SessionEntry[];
+  let hasNewer = false;
+  if (leafId === null) {
+    sliced = [];
+  } else if (around) {
+    const windowSize = tail && tail > 0 ? tail : 50;
+    const res = sliceBranchAround(entries, leafId ?? null, around, windowSize);
+    sliced = res.sliced;
+    hasNewer = res.hasNewer;
+  } else if (after) {
+    const windowSize = tail && tail > 0 ? tail : 50;
+    const res = sliceBranchAfter(entries, leafId ?? null, after, windowSize);
+    sliced = res.sliced;
+    hasNewer = res.hasNewer;
+  } else {
+    sliced = sliceActiveBranch(
+      entries, leafId ?? null, tail && tail > 0 ? tail : entries.length, excludeLeaf,
+    );
+  }
+  const hasMore = Boolean(sliced[0]?.parentId && (around || after || (tail && tail > 0)));
   const turnsBefore = hasMore ? countTurnsBefore(entries, sliced) : 0;
 
   // Convert messages and their IDs together to keep fork/navigation targets aligned.
@@ -821,7 +841,9 @@ export function buildSessionContext(
     messages,
     entryIds,
     oldestEntryId: sliced[0]?.id ?? null,
+    newestEntryId: sliced[sliced.length - 1]?.id ?? null,
     hasMore,
+    hasNewer,
     turnsBefore,
     ...getSessionSettings(entries, leafId),
   };
@@ -933,6 +955,82 @@ export function sliceActiveBranch(
   }
   chain.reverse();
   return chain;
+}
+
+function collectFullBranch(entries: SessionEntry[], leafId: string | null): SessionEntry[] {
+  const byId = new Map<string, SessionEntry>();
+  for (const e of entries) byId.set(e.id, e);
+  const leaf = leafId ? byId.get(leafId) : entries[entries.length - 1];
+  if (!leaf) return [];
+  const chain: SessionEntry[] = [];
+  const seen = new Set<string>();
+  let current: SessionEntry | undefined = leaf;
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    chain.push(current);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  chain.reverse();
+  return chain;
+}
+
+export function sliceBranchAround(
+  entries: SessionEntry[],
+  leafId: string | null,
+  aroundId: string,
+  windowSize: number,
+): { sliced: SessionEntry[]; hasNewer: boolean } {
+  const branch = collectFullBranch(entries, leafId);
+  const targetIdx = branch.findIndex((e) => e.id === aroundId);
+  if (targetIdx === -1) return { sliced: [], hasNewer: false };
+
+  const halfBefore = Math.floor(windowSize / 2);
+  const halfAfter = Math.max(1, windowSize - halfBefore);
+
+  let start = targetIdx;
+  let visibleBefore = 0;
+  while (start > 0 && visibleBefore < halfBefore) {
+    start--;
+    if (countsTowardTail(branch[start])) visibleBefore++;
+  }
+
+  let end = targetIdx + 1;
+  let visibleAfter = 0;
+  while (end < branch.length && visibleAfter < halfAfter) {
+    if (countsTowardTail(branch[end])) visibleAfter++;
+    end++;
+  }
+
+  return {
+    sliced: branch.slice(start, end),
+    hasNewer: end < branch.length,
+  };
+}
+
+export function sliceBranchAfter(
+  entries: SessionEntry[],
+  leafId: string | null,
+  afterId: string,
+  windowSize: number,
+): { sliced: SessionEntry[]; hasNewer: boolean } {
+  const branch = collectFullBranch(entries, leafId);
+  const afterIdx = branch.findIndex((e) => e.id === afterId);
+  if (afterIdx === -1 || afterIdx + 1 >= branch.length) {
+    return { sliced: [], hasNewer: false };
+  }
+
+  const start = afterIdx + 1;
+  let end = start;
+  let visible = 0;
+  while (end < branch.length && visible < windowSize) {
+    if (countsTowardTail(branch[end])) visible++;
+    end++;
+  }
+
+  return {
+    sliced: branch.slice(start, end),
+    hasNewer: end < branch.length,
+  };
 }
 function parseEntryTimestamp(timestamp: string): number | undefined {
   const parsed = Date.parse(timestamp);

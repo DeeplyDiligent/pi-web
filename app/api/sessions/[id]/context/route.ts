@@ -19,6 +19,8 @@ export async function GET(
   const rawTail = Number(url.searchParams.get("tail"));
   const tail = Number.isFinite(rawTail) && rawTail > 0 ? Math.min(rawTail, 1000) : 50;
   const before = url.searchParams.get("before") ?? undefined;
+  const around = url.searchParams.get("around") ?? undefined;
+  const after = url.searchParams.get("after") ?? undefined;
 
   try {
     const liveRpc = getLiveRpcSession(id);
@@ -44,10 +46,12 @@ export async function GET(
       deferToolResultImages,
       tail,
       excludeLeaf: Boolean(before),
+      around: before ? undefined : around,
+      after: before || around ? undefined : after,
       sessionId: id,
     }), transcriptNotices);
 
-    return NextResponse.json({ context, tail, before: before ?? null, leafId: branchLeafId });
+    return NextResponse.json({ context, tail, before: before ?? null, around: around ?? null, after: after ?? null, leafId: branchLeafId });
   } catch (error) {
     return NextResponse.json({ error: String(error) }, { status: 500 });
   }

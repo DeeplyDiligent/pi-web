@@ -284,7 +284,11 @@ export function AppShell({ onSignOut }: { onSignOut?: () => void }) {
   const handleSessionScrollPositionChange = useCallback((sessionId: string, position: ChatScrollPosition) => {
     sessionScrollPositionsRef.current.set(sessionId, position);
   }, []);
-  const [searchTarget, setSearchTarget] = useState<{ sessionId: string; entryId: string; blockIndex?: number } | null>(null);
+  const [searchTarget, setSearchTarget] = useState<{ sessionId: string; entryId: string; blockIndex?: number } | null>(() =>
+    initialNavigation.sessionId && initialNavigation.entryId
+      ? { sessionId: initialNavigation.sessionId, entryId: initialNavigation.entryId }
+      : null,
+  );
   const handleSearchTargetHandled = useCallback((target: { sessionId: string; entryId: string }) => {
     setSearchTarget((current) => current === target ? null : current);
   }, []);
