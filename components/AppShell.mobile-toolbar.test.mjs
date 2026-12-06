@@ -109,10 +109,11 @@ test("keeps theme and language in settings instead of the chat toolbar", () => {
   assert.match(source, /useTheme\(\);/);
 });
 
-test("prioritizes context and cost when the mobile statistics area narrows", () => {
-  assert.match(source, /\.mobile-session-stats \{[\s\S]*?container-type: inline-size/);
-  assert.match(source, /@container \(max-width: 158px\)[\s\S]*?\.mobile-session-stat-io/);
-  assert.match(source, /@container \(max-width: 88px\)[\s\S]*?\.mobile-session-stat-cost/);
+test("prioritizes context and cost when the mobile statistics area narrows", async () => {
+  const css = await readFile(new URL("../app/session-info.css", import.meta.url), "utf8");
+  assert.match(css, /\.mobile-session-stats \{[\s\S]*?container-type: inline-size/);
+  assert.match(css, /@container \(max-width: 158px\)[\s\S]*?\.mobile-session-stat-io/);
+  assert.match(css, /@container \(max-width: 88px\)[\s\S]*?\.mobile-session-stat-cost/);
   assert.match(source, /mobileContextText = percent !== null \? `\$\{percent\.toFixed\(0\)\}%` : null/);
 });
 

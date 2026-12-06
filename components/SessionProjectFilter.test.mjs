@@ -94,7 +94,7 @@ test("folder actions stay at the bottom even when search finds no project and us
     items.at(-1).onSelect();
     assert.deepEqual(called, ["default", "open"]);
   }
-  assert.match(source, /onUseDefaultDirectory=\{\(\) => \{\s*setSessionProjectFilter\(null\);\s*void handleDefaultCwd\(\);/);
+  assert.match(source, /onUseDefaultDirectory=\{\(\) => \{\s*setSessionProjectFilter\(null\);\s*void openDefaultDirectory\(\);/);
   assert.match(source, /onOpenFolder=\{\(\) => \{\s*setSessionProjectFilter\(null\);\s*handleCustomPathClick\(\);/);
 });
 

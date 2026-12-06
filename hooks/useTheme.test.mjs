@@ -31,8 +31,9 @@ function environment(preference, systemDark, storageThrows = false) {
       setItem: () => {},
     },
     window: { matchMedia: () => ({ matches: systemDark }) },
+    requestAnimationFrame: (fn) => { fn(); return 0; },
     document: {
-      documentElement: { style, dataset: {}, classList: { toggle: (_, enabled) => { darkClass = enabled; } } },
+      documentElement: { style, dataset: {}, classList: { add() {}, remove() {}, toggle: (_, enabled) => { darkClass = enabled; } } },
       querySelectorAll: () => assert.fail("Theme code must not mutate React-owned metadata"),
     },
   });

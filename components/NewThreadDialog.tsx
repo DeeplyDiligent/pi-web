@@ -103,7 +103,7 @@ export function NewThreadDialog({ sessions, currentCwd, onCancel, onSelect, prep
         </div>
         {preparing && <div role="status" style={{ padding: "10px 16px", color: "var(--text-muted)", fontSize: 12 }}>{t("chat.speechTranscribing")}</div>}
         <ProjectPicker projects={projects} selectedKey={selectedKey} disabled={busy || preparing} onSelect={(project) => void selectWorkspace(project.root)} />
-        {error && <div role="alert" style={{ padding: "10px 16px", color: "#ef4444", fontSize: 12 }}>{error}</div>}
+        {error && <div role="alert" style={{ padding: "10px 16px", color: "var(--danger)", fontSize: 12 }}>{error}</div>}
         <div style={{ padding: "10px 16px", borderTop: "1px solid var(--border)", flexShrink: 0 }}>
           <button type="button" disabled={busy || preparing} onClick={() => { setError(null); setBrowsing(true); }} style={{ padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 5, background: "var(--bg-hover)", color: "var(--text)", cursor: "pointer", fontSize: 12 }}>{t("sidebar.customPath")}</button>
         </div>

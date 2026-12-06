@@ -2,6 +2,7 @@
 
 import { createContext, Fragment, memo, useContext, useMemo, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
+import type { Element, Root } from "hast";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
 import { resolveLocalFileHref, resolveLocalFileLink, shouldOpenLocalFileInApp, type FileLinkTarget } from "@/lib/file-links";
@@ -85,7 +86,7 @@ function MathDisplay({ source, children }: { source: string; children: ReactNode
     }, () => {});
   };
   return (
-    <div className="markdown-math-display">
+    <div className="markdown-math-display" dir="ltr">
       {children}
       <button type="button" onClick={copy} className="markdown-code-action markdown-math-copy">
         {copied ? t("i18n.copied") : t("i18n.copy")}
@@ -93,6 +94,41 @@ function MathDisplay({ source, children }: { source: string; children: ReactNode
     </div>
   );
 }
+
+// Each block keeps the browser's first-strong rule (`dir="auto"`, or the CSS
+// `unicode-bidi: plaintext` on prose): code, formulas and bare URLs stay LTR
+// and, as isolates, never decide the surrounding text's direction.
+function markdownDirectionPlugin() {
+  return (tree: Root): void => {
+    const visit = (parent: Root | Element): void => {
+      for (const child of parent.children) {
+        if (child.type !== "element") continue;
+        const { tagName, properties } = child;
+        if (tagName === "span" && Array.isArray(properties.className) && properties.className.includes("katex")) {
+          properties.dir = "ltr";
+          continue;
+        }
+        visit(child);
+        if (properties.dir != null) continue;
+        if (tagName === "ol" || tagName === "ul" || tagName === "blockquote" || tagName === "table") {
+          properties.dir = "auto";
+        } else if (isBareUrlLink(child)) {
+          properties.dir = "ltr";
+        }
+      }
+    };
+    visit(tree);
+  };
+}
+
+function isBareUrlLink({ tagName, children }: Element): boolean {
+  if (tagName !== "a" || children.length !== 1) return false;
+  const label = children[0];
+  return label.type === "text" && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+$/i.test(label.value);
+}
+
+const markdownBidiRehypePlugins = [...(markdownRehypePlugins ?? []), markdownDirectionPlugin];
+const markdownBidiDocumentRehypePlugins = [...(markdownDocumentRehypePlugins ?? []), markdownDirectionPlugin];
 
 interface MarkdownBlockProps {
   markdown: string;
@@ -126,7 +162,7 @@ function renderFence(lang: string, code: string, isStreaming: boolean | undefine
 
 export const MarkdownBody = memo(function MarkdownBody({ children, className, isStreaming, cwd, onOpenFile, onNavigateLink, keepLineBreaks, keepTextLayout, speechWords = false }: MarkdownBodyProps) {
   const rehypePlugins = useMemo(() => {
-    const plugins = onNavigateLink ? markdownDocumentRehypePlugins : markdownRehypePlugins;
+    const plugins = onNavigateLink ? markdownBidiDocumentRehypePlugins : markdownBidiRehypePlugins;
     return speechWords ? [...(plugins ?? []), rehypeSpeechWords] : plugins;
   }, [onNavigateLink, speechWords]);
   const normalizedMarkdown = useMemo(() => normalizeDisplayMath(children), [children]);
@@ -147,6 +183,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
       return (
         <code
           className="markdown-inline-code"
+          dir="ltr"
           {...props}
         >
           {children}
@@ -212,7 +249,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
       return <MarkdownImage cwd={cwd} {...props} />;
     },
     ol({ node, start, style, ...props }) {
-      // An outside marker wider than the list's left padding is clipped by
+      // An outside marker wider than the list's start padding is clipped by
       // .markdown-body's overflow-x, so the padding follows the largest number.
       const items = node?.children.filter((child) => child.type === "element" && child.tagName === "li").length ?? 0;
       const digits = String(Math.abs((start ?? 1) + Math.max(items, 1) - 1)).length;
@@ -223,11 +260,10 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
       if (typeof source === "string") return <MathDisplay source={source}>{children}</MathDisplay>;
       return <div {...props}>{children}</div>;
     },
-    table({ children }) {
-      // The frame draws the border; the scroller inside it fades its scrolled
-      // edges, which on the bordered box would fade the border too.
+    table({ children, dir }) {
+      // Put the direction on the frame so both the scroller and table follow it.
       return (
-        <div className="markdown-table-frame">
+        <div className="markdown-table-frame" dir={dir}>
           <div className="markdown-table-wrap">
             <table>{children}</table>
           </div>
@@ -237,7 +273,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
   }), [cwd, isStreaming, onOpenFile, onNavigateLink]);
 
   return (
-    <div className={["markdown-body", className].filter(Boolean).join(" ")}>
+    <div className={["markdown-body", "markdown-bidi", className].filter(Boolean).join(" ")}>
       {blocks.map((block, index) => {
         // While streaming, a block that is only a code fence skips the markdown
         // parser: a long fence grows every chunk, and parsing all of it again
