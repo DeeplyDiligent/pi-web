@@ -62,7 +62,12 @@ Preserve the current release and service definition for rollback. Use the existi
 
 ## Restart and verify
 
-A restart of the service hosting this agent can kill the turn and its children. Finish unrelated work, save exact pending actions/post-reconnect checks, and warn immediately before interruption. Use an independent supervisor/operator when needed; do not assume a child shell outlives a service restart.
+A restart of the service hosting this agent can kill the turn and its children, **cutting off and losing the final assistant message** if triggered too early. Finish unrelated work, save exact pending actions/post-reconnect checks, and warn immediately before interruption. Use an independent supervisor/operator (e.g., `systemd-run --user`) — never assume a child shell outlives a service restart, and **never use a short fixed `sleep` (such as 4–8 seconds)** that fires while the model is still streaming or committing its final reply.
+
+Instead, have the independent supervisor **wait until active turns have actually finished and flushed to disk** before restarting `pi-web.service`:
+- Poll until no active session is running (or until the active session JSONL stops modifying and stays idle for several consecutive seconds after the final assistant message is written), plus a brief settle grace period.
+- When checking the active session JSONL for the final assistant message (`"stopReason":"stop"`), inspect the **last `"type":"message"` entry** rather than `tail -n 1` of the file: Pi often appends trailing metadata entries (such as `session_info` from auto-naming or `usage`) right after the assistant reply, which makes a naive last-line check hang.
+- Only then switch the launcher and run `systemctl --user restart pi-web.service`.
 
 After the approved restart/switch, verify:
 
