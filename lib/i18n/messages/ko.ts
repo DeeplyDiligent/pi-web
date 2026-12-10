@@ -6,6 +6,7 @@ export const koLocale: LocalePlugin = {
   label: "한국어",
   messages: {
     "common.ok": "확인",
+    "common.retry": "다시 시도",
     "common.language": "언어",
     "common.models": "모델",
     "common.skills": "스킬",
@@ -934,6 +935,7 @@ export const koLocale: LocalePlugin = {
     "chat.compactingPlaceholder": "컨텍스트 압축 중… 지금 입력하면 압축이 끝난 뒤 전송됩니다",
     "chat.compact": "압축",
     "chat.dismissCompactError": "압축 오류 닫기",
+    "chat.dismissSessionError": "연결 오류 닫기",
     "chat.stopAgent": "에이전트 중지",
     "chat.stop": "중지",
     "chat.disableSound": "완료 알림음 끄기",

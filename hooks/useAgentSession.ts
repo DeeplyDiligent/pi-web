@@ -2596,6 +2596,25 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     });
   };
 
+  const dismissError = useCallback(() => setError(null), []);
+
+  const retryLoadSession = useCallback(() => {
+    const sid = sessionIdRef.current;
+    if (!sid) return;
+    void loadSession(sid, false, true, { force: true }).then((load) => {
+      if (!sessionHookMountedRef.current || sessionIdRef.current !== sid) return;
+      applyLoadedAgentState(sid, load.status === "loaded" ? load.agentState : null);
+    });
+  }, [applyLoadedAgentState, loadSession]);
+
+  // Automatically recover when the browser regains connectivity after a failed read.
+  useEffect(() => {
+    if (!error) return;
+    const onOnline = () => retryLoadSession();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [error, retryLoadSession]);
+
   // A cached view is restored before the first paint. In a layout effect: a
   // passive one runs after the browser painted the "Loading session..." frame
   // whenever the mount did not come from a discrete event (a sidebar pick that
@@ -2759,6 +2778,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     handleSend, handleAbort, startSideChat, handleFork, forkIntoCwd, handleNavigate, handleEdit, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
+    dismissError,
+    retryLoadSession,
     handleRecallQueue,
     handleBuiltinSlashCommand,
     handleRefreshModels, modelsRefreshing, copilotCatalog,

@@ -6,6 +6,7 @@ import type { LocalePlugin } from "../types";
  */
 export const enMessages = {
   "common.ok": "OK",
+  "common.retry": "Retry",
   "common.language": "Language",
   "common.models": "Models",
   "common.skills": "Skills",
@@ -934,6 +935,7 @@ export const enMessages = {
   "chat.compactingPlaceholder": "Compacting… messages queue until it finishes",
   "chat.compact": "Compact",
   "chat.dismissCompactError": "Dismiss compaction error",
+  "chat.dismissSessionError": "Dismiss connection error",
   "chat.stopAgent": "Stop agent",
   "chat.stop": "Stop",
   "chat.disableSound": "Disable completion sound",

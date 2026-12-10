@@ -138,6 +138,9 @@ interface Props {
   isCompacting?: boolean;
   compactError?: string | null;
   onDismissCompactError?: () => void;
+  sessionError?: string | null;
+  onRetrySessionError?: () => void;
+  onDismissSessionError?: () => void;
   compactResult?: CompactResultInfo | null;
   toolPreset?: ToolPreset;
   onToolPresetChange?: (preset: ToolPreset) => void;
@@ -474,7 +477,7 @@ function paletteCardStyle(active: boolean): React.CSSProperties {
 export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatInput({
   onSend, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, missingCwd, onForkMissingCwd, modelScopeWarnings, allModelList, onLoadAllModels, onModelChange, modelSwitching,
   defaultModel, onSetDefaultModel,
-  onCompact, onAbortCompaction, isCompacting, compactError, onDismissCompactError, compactResult, toolPreset, onToolPresetChange,
+  onCompact, onAbortCompaction, isCompacting, compactError, onDismissCompactError, sessionError, onRetrySessionError, onDismissSessionError, compactResult, toolPreset, onToolPresetChange,
   thinkingLevel, isAutoThinkingSelection = false, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
   savedDefaultThinkingLevel, onSetDefaultThinkingLevel,
   retryInfo, queuedMessages, inputHistory = [], onRecallQueue,
@@ -2390,6 +2393,49 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
           >
             <span style={{ minWidth: 0, flex: 1, padding: onDismissCompactError ? "4px 0" : 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{compactError}</span>
             {onDismissCompactError && <DismissButton onClick={onDismissCompactError} title={t("chat.dismissCompactError")} />}
+          </div>
+        )}
+        {sessionError && (
+          <div
+            role="alert"
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 6,
+              marginBottom: 8,
+              padding: onDismissSessionError ? "3px 3px 3px 10px" : "7px 10px",
+              background: "rgba(239,68,68,0.07)",
+              border: "1px solid rgba(239,68,68,0.3)",
+              borderRadius: 6,
+              color: "var(--danger)",
+              fontFamily: "var(--font-mono)",
+              fontSize: 12,
+              lineHeight: 1.5,
+            }}
+          >
+            <span style={{ minWidth: 0, flex: 1, padding: onDismissSessionError ? "4px 0" : 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{sessionError}</span>
+            {onRetrySessionError && (
+              <button
+                type="button"
+                onClick={onRetrySessionError}
+                style={{
+                  alignSelf: "center",
+                  padding: "2px 8px",
+                  borderRadius: 4,
+                  border: "1px solid rgba(239,68,68,0.35)",
+                  background: "transparent",
+                  color: "var(--danger)",
+                  fontFamily: "inherit",
+                  fontSize: 11,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
+                }}
+              >
+                {t("common.retry")}
+              </button>
+            )}
+            {onDismissSessionError && <DismissButton onClick={onDismissSessionError} title={t("chat.dismissSessionError")} />}
           </div>
         )}
         {/* Quoted sessions: chips beside the attachments, removed with the × */}

@@ -467,6 +467,8 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     handleSend, handleAbort, startSideChat, handleFork, forkIntoCwd, handleEdit, handleEditContent, cancelEdit, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
+    dismissError,
+    retryLoadSession,
     handleRecallQueue,
     handleBuiltinSlashCommand, handleRefreshModels, modelsRefreshing, copilotCatalog,
     handleToolPresetChange, handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadSlashCommands, requestArgumentCompletions, loadAllModels,
@@ -1207,6 +1209,9 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       isCompacting={isCompacting}
       compactError={compactError}
       onDismissCompactError={dismissCompactError}
+      sessionError={error}
+      onRetrySessionError={retryLoadSession}
+      onDismissSessionError={dismissError}
       compactResult={compactResult}
       toolPreset={toolPreset}
       onToolPresetChange={(session && !isHiddenRelation(session.relation)) || isNew ? handleToolPresetChange : undefined}
@@ -1241,14 +1246,6 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     return (
       <div className="flex h-full items-center justify-center text-text-muted">
          {t("chat.loadingSession")}
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-full items-center justify-center text-red-400">
-        {error}
       </div>
     );
   }

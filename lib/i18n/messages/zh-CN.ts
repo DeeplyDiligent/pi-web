@@ -6,6 +6,7 @@ export const zhCNLocale: LocalePlugin = {
   label: "简体中文",
   messages: {
     "common.ok": "确定",
+    "common.retry": "重试",
     "common.language": "语言",
     "common.models": "模型",
     "common.skills": "技能",
@@ -971,6 +972,7 @@ export const zhCNLocale: LocalePlugin = {
     "chat.compactingPlaceholder": "正在压缩…消息会排队，压缩结束后发送",
     "chat.compact": "压缩",
     "chat.dismissCompactError": "关闭压缩错误",
+    "chat.dismissSessionError": "关闭连接错误",
     "chat.stopAgent": "停止 Agent",
     "chat.stop": "停止",
     "chat.disableSound": "关闭完成提示音",
