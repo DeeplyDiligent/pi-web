@@ -41,6 +41,8 @@ export interface TranscriptScroll {
   scrollToLatest: () => void;
   scrollToMessage: (element: HTMLElement, viewportOffset?: number) => void;
   scrollUserMsgToTop: () => void;
+  /** Set scrollTop directly before paint while cancelling any pending live-follow frame and syncing tail state. */
+  anchorScrollTop: (top: number) => void;
   /** A prompt was sent: scroll its message to the top once it renders, and hold it there. */
   anchorPrompt: () => void;
   /** Streamed output arrived: follow it if the reader is at the tail. */
@@ -141,6 +143,18 @@ export function useTranscriptScroll({
     container.scrollTo({ top: targetTop, behavior: "auto" });
   }, [cancelLiveFollow]);
 
+  const anchorScrollTop = useCallback((top: number) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    cancelLiveFollow();
+    container.scrollTop = Math.max(0, top);
+    const { scrollTop, clientHeight, scrollHeight } = container;
+    previousScrollTopRef.current = scrollTop;
+    isNearBottomRef.current = (scrollHeight - scrollTop - clientHeight) <= CHAT_SCROLL_TAIL_TOLERANCE;
+    const shouldShow = shouldShowScrollToLatest(scrollTop, clientHeight, scrollHeight);
+    setShowScrollToBottom((previous) => (previous === shouldShow ? previous : shouldShow));
+  }, [cancelLiveFollow]);
+
   const handleScrollPositionChange = useCallback(() => {
     const container = scrollContainerRef.current;
     if (container) {
@@ -210,6 +224,7 @@ export function useTranscriptScroll({
     scrollToLatest,
     scrollToMessage,
     scrollUserMsgToTop,
+    anchorScrollTop,
     anchorPrompt,
     followLiveOutput,
   };

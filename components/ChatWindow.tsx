@@ -489,7 +489,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
   });
   const {
     scrollContainerRef, lastUserMsgRef, showScrollToBottom, promptAnchorActive,
-    scrollToBottom, scrollToLatest, scrollToMessage, scrollUserMsgToTop,
+    scrollToBottom, scrollToLatest, scrollToMessage, scrollUserMsgToTop, anchorScrollTop,
   } = transcriptScroll;
   useLayoutEffect(() => {
     transcriptScrollRef.current = transcriptScroll;
@@ -1109,33 +1109,69 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     scrollUserMsgToTop,
   ]);
 
-  // Keep scroll anchored when a live turn completes and its flat tool-call
-  // messages fold into a collapsed ProcessDetailsGroup. While the live tail is
-  // active we track the viewport Y of the final answer's top edge (immune to
-  // streaming growth, code blocks, or footers below); on the exact frame the
-  // live tail ends, we restore that exact viewport Y before paint.
+  // Keep scroll anchored when a live turn completes and its thinking/tool-call
+  // blocks fold into a collapsed ProcessDetailsGroup (or when StreamingReply
+  // hands off to a static MessageView on message_end). We track the viewport Y
+  // of the final answer's first answer block (`[data-answer-start="1"]`, after
+  // any thinking/tool blocks) and restore that exact viewport Y before paint
+  // whenever the user's viewport had reached the answer.
   const isLiveTailActive = sessionBusy || isStreaming;
-  const liveTailScrollRef = useRef<{ answerViewportTop: number; belowUserMsg: boolean } | null>(null);
+  const liveTailScrollRef = useRef<{ answerViewportTop: number } | null>(null);
   const wasLiveTailActiveRef = useRef(false);
+  const wasStreamingRef = useRef(false);
+  const liveTailSessionIdRef = useRef<string | null>(session?.id ?? null);
+
+  const findLiveAnswerAnchor = useCallback((container: HTMLElement, preferStreaming: boolean): HTMLElement | null => {
+    if (preferStreaming) {
+      const liveEl = container.querySelector<HTMLElement>('[data-live-answer="1"]');
+      if (liveEl) {
+        return liveEl.querySelector<HTMLElement>('[data-answer-start="1"]');
+      }
+    }
+    const lastRow = Array.from(container.querySelectorAll<HTMLElement>(".transcript-rows > [data-message-key]")).at(-1) ?? null;
+    return lastRow?.querySelector<HTMLElement>('[data-answer-start="1"]') ?? null;
+  }, []);
+
   const captureLiveTailScroll = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
-    const answerEl = container.querySelector<HTMLElement>('[data-live-answer="1"]')
-      ?? Array.from(container.querySelectorAll<HTMLElement>(".transcript-rows > [data-message-key]")).at(-1)
-      ?? null;
-    if (!answerEl) return;
+    const answerEl = findLiveAnswerAnchor(container, true);
+    if (!answerEl) {
+      liveTailScrollRef.current = null;
+      return;
+    }
     const containerTop = container.getBoundingClientRect().top;
-    const userRect = lastUserMsgRef.current?.getBoundingClientRect();
-    const belowUserMsg = userRect ? userRect.top < containerTop + 80 : true;
     liveTailScrollRef.current = {
       answerViewportTop: answerEl.getBoundingClientRect().top - containerTop,
-      belowUserMsg,
     };
-  }, [lastUserMsgRef, scrollContainerRef]);
+  }, [findLiveAnswerAnchor, scrollContainerRef]);
+
+  const restoreLiveTailScroll = useCallback((container: HTMLElement, snap: { answerViewportTop: number } | null) => {
+    if (!snap || snap.answerViewportTop >= container.clientHeight) return;
+    const answerEl = findLiveAnswerAnchor(container, false);
+    if (!answerEl) return;
+    const containerTop = container.getBoundingClientRect().top;
+    const answerDocTop = answerEl.getBoundingClientRect().top - containerTop + container.scrollTop;
+    anchorScrollTop(answerDocTop - snap.answerViewportTop);
+  }, [anchorScrollTop, findLiveAnswerAnchor]);
 
   useLayoutEffect(() => {
     const container = scrollContainerRef.current;
+    const currentSessionId = session?.id ?? null;
+    if (liveTailSessionIdRef.current !== currentSessionId) {
+      liveTailSessionIdRef.current = currentSessionId;
+      wasLiveTailActiveRef.current = false;
+      wasStreamingRef.current = false;
+      liveTailScrollRef.current = null;
+    }
+
+    const streamingJustEnded = wasStreamingRef.current && !isStreaming;
+    wasStreamingRef.current = isStreaming;
+
     if (isLiveTailActive) {
+      if (streamingJustEnded && container) {
+        restoreLiveTailScroll(container, liveTailScrollRef.current);
+      }
       wasLiveTailActiveRef.current = true;
       captureLiveTailScroll();
       if (!container) return;
@@ -1148,16 +1184,11 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       wasLiveTailActiveRef.current = false;
       const snap = liveTailScrollRef.current;
       liveTailScrollRef.current = null;
-      if (snap && snap.belowUserMsg && container) {
-        const answerEl = Array.from(container.querySelectorAll<HTMLElement>(".transcript-rows > [data-message-key]")).at(-1);
-        if (answerEl) {
-          const containerTop = container.getBoundingClientRect().top;
-          const answerDocTop = answerEl.getBoundingClientRect().top - containerTop + container.scrollTop;
-          container.scrollTop = Math.max(0, answerDocTop - snap.answerViewportTop);
-        }
+      if (container) {
+        restoreLiveTailScroll(container, snap);
       }
     }
-  }, [isLiveTailActive, messages.length, captureLiveTailScroll, scrollContainerRef]);
+  }, [isLiveTailActive, isStreaming, messages.length, session?.id, captureLiveTailScroll, restoreLiveTailScroll, scrollContainerRef]);
 
   // Each streamed chunk StreamingReply commits, and the bubble coming and going.
   const updatePromptAnchor = useCallback(() => {

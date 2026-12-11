@@ -1351,3 +1351,31 @@ test("readImageUnsupportedModel reads only a read result's model name", () => {
   assert.equal(readImageUnsupportedModel("read", { imageUnsupportedByModel: 3 }), null);
   assert.equal(readImageUnsupportedModel("read", undefined), null);
 });
+
+test("marks only the first final-answer text block with data-answer-start", () => {
+  const thinkingThenAnswer = renderMessage({
+    role: "assistant",
+    content: [
+      { type: "thinking", thinking: "pondering" },
+      { type: "text", text: "final answer" },
+    ],
+  });
+  assert.match(thinkingThenAnswer, /data-answer-start="1"[^>]*>.*final answer/);
+
+  const multiPhase = renderMessage({
+    role: "assistant",
+    content: [
+      { type: "text", text: "preamble" },
+      { type: "thinking", thinking: "more thought" },
+      { type: "text", text: "actual answer" },
+    ],
+  });
+  assert.doesNotMatch(multiPhase, /data-answer-start="1"[^>]*>(?:(?!<\/div>).)*preamble/);
+  assert.match(multiPhase, /data-answer-start="1"[^>]*>.*actual answer/);
+
+  const thinkingOnly = renderMessage({
+    role: "assistant",
+    content: [{ type: "thinking", thinking: "still thinking" }],
+  });
+  assert.doesNotMatch(thinkingOnly, /data-answer-start/);
+});

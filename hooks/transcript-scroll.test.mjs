@@ -122,3 +122,29 @@ test("\"scroll to latest\" mid-run follows the reply, though it grew while the s
   runFrames();
   assert.deepEqual(container.calls, [{ top: 6200, behavior: "auto" }]);
 });
+
+test("anchorScrollTop cancels pending live-follow frames and detaches tail follow when anchored above bottom", (t) => {
+  const { hook, container, render, runFrames, agentRunningRef } = setup(t);
+  render({ loading: false, messageCount: 20 });
+  agentRunningRef.current = true;
+  render({ agentRunning: true });
+  container.calls.length = 0;
+
+  // A streamed chunk schedules a live-follow rAF right before the turn finishes.
+  container.scrollHeight = 6000;
+  hook.result.followLiveOutput();
+
+  // Turn completes and ChatWindow anchors scrollTop at the top of a tall final answer.
+  agentRunningRef.current = false;
+  hook.result.anchorScrollTop(3200);
+  assert.equal(container.scrollTop, 3200);
+
+  // The pending rAF must not fire and jump to the bottom.
+  runFrames();
+  assert.deepEqual(container.calls, []);
+
+  // A follow-up reload changing messageCount must not jump to the bottom either.
+  render({ agentRunning: false, messageCount: 21 });
+  assert.deepEqual(container.calls, []);
+  assert.equal(hook.result.showScrollToBottom, true);
+});
