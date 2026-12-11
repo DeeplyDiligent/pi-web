@@ -1429,3 +1429,19 @@ test("an apply_patch header's file list never ends in half an emoji", () => {
   assert.match(html, new RegExp(`${"a".repeat(119)}<`));
   assert.doesNotMatch(html, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 });
+
+test("response copy buttons are visible without hovering", () => {
+  const assistantHtml = renderMessage({
+    role: "assistant",
+    content: [{ type: "text", text: "Always copyable" }],
+  });
+  assert.match(assistantHtml, /title="Copy message"[^>]*style="[^"]*opacity:1[^"]*pointer-events:auto/);
+
+  const customHtml = renderMessage({
+    role: "custom",
+    customType: "ext:note",
+    display: true,
+    content: "Extension reply",
+  });
+  assert.match(customHtml, /title="Copy message"[^>]*style="[^"]*opacity:1[^"]*pointer-events:auto/);
+});

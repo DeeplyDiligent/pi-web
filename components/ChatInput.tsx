@@ -38,6 +38,7 @@ import {
   type PathListingResponse,
 } from "@/lib/file-fuzzy";
 import { isOutsideCwdPathQuery, lastPathSeparator } from "@/lib/at-path";
+import { copyText } from "@/lib/clipboard";
 import { useDebouncedQuery } from "@/hooks/useDebouncedQuery";
 import { extractHashQuery, filterSessionEntries, HASH_RESULT_LIMIT, type HashQueryMatch } from "@/lib/session-fuzzy";
 import { canAddSessionReference, referenceTitle, withSessionReferences, type SessionReferenceTarget } from "@/lib/session-reference-target";
@@ -519,6 +520,11 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   const [toolDropdownOpen, setToolDropdownOpen] = useState(false);
   const [thinkingDropdownOpen, setThinkingDropdownOpen] = useState(false);
   const [controlsMenuOpen, setControlsMenuOpen] = useState(false);
+  const [copiedDraft, setCopiedDraft] = useState(false);
+  const copiedDraftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedDraftTimerRef.current) clearTimeout(copiedDraftTimerRef.current);
+  }, []);
   const [attachedImages, setAttachedImages] = useState<AttachedImage[]>(() => (
     draftKey ? draftImagesToAttachedImages(getDraft(draftKey)?.images) : []
   ));
@@ -3726,6 +3732,60 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                     <line x1="17" y1="9" x2="23" y2="15" />
                   </svg>
                 )}
+              </button>
+            )}
+            {isMobile && controlsMenuOpen && (
+              <button
+                type="button"
+                disabled={!value}
+                title={t("i18n.copy")}
+                aria-label={t("i18n.copy")}
+                onClick={() => {
+                  const current = textareaRef.current?.value ?? value;
+                  if (!current) return;
+                  copyText(current).then(() => {
+                    setCopiedDraft(true);
+                    if (copiedDraftTimerRef.current) clearTimeout(copiedDraftTimerRef.current);
+                    copiedDraftTimerRef.current = setTimeout(() => {
+                      copiedDraftTimerRef.current = null;
+                      setCopiedDraft(false);
+                    }, 1500);
+                  }, () => {});
+                }}
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
+                  padding: "0 10px",
+                  width: "auto",
+                  height: controlSize,
+                  background: "none",
+                  border: "none",
+                  borderRadius: 9,
+                  color: copiedDraft ? "var(--accent)" : "var(--text-muted)",
+                  cursor: value ? "pointer" : "not-allowed",
+                  fontSize: 12,
+                  opacity: value ? 1 : 0.5,
+                }}
+                onMouseEnter={(e) => {
+                  if (!value) return;
+                  e.currentTarget.style.background = "var(--bg-hover)";
+                  if (!copiedDraft) e.currentTarget.style.color = "var(--text)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "none";
+                  e.currentTarget.style.color = copiedDraft ? "var(--accent)" : "var(--text-muted)";
+                }}
+              >
+                {copiedDraft ? (
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                ) : (
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                )}
+                <span style={{ whiteSpace: "nowrap" }}>{copiedDraft ? t("i18n.copied") : t("i18n.copy")}</span>
               </button>
             )}
             {isMobile && controlsMenuOpen && (

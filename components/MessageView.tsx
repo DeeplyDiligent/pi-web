@@ -728,7 +728,6 @@ function AssistantMessageView({
   const aborted = isAssistantAborted(message, { isStreaming });
   const truncated = isAssistantTruncated(message, { isStreaming });
   const unansweredTruncation = truncated && !hasAssistantAnswer(message);
-  const [hovered, setHovered] = useState(false);
   const streamStartRef = useRef<StreamRateStart | null>(null);
   const rateKey = streamRateKey(message);
   const streamRateKeyRef = useRef(rateKey);
@@ -858,8 +857,6 @@ function AssistantMessageView({
       data-message-role="assistant"
       data-entry-id={entryId}
       style={{ marginBottom: 16 }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
     >
       <AssistantMessageHeader
         modelName={message.provider ? getModelDisplayName(message.provider, message.model, modelNames) : undefined}
@@ -996,7 +993,7 @@ function AssistantMessageView({
           </button>
         )}
         {textContent && !isStreaming && (
-          <MessageCopyButton text={stripAnsi(textContent)} visible={hovered} />
+          <MessageCopyButton text={stripAnsi(textContent)} />
         )}
         {time && !isStreaming && (
           <span style={{ fontSize: 10, color: "var(--text-dim)", marginLeft: "auto", whiteSpace: "nowrap" }}>{time}</span>
@@ -2074,7 +2071,6 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
   // Expanded by default: pi's TUI always draws a displayed custom message in full.
   const [contentExpanded, setContentExpanded] = useState(true);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const text = getMessageText(message.content);
   const images = getMessageImages(message.content);
   const hasDetails = message.details !== undefined;
@@ -2086,8 +2082,6 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
   return (
     <div
       style={{ marginBottom: 16 }}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
     >
       <div
         style={{
@@ -2193,7 +2187,7 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
 
       {/* The row under an assistant reply: Copy on hover, the time at the end. */}
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-        {copyTarget && <MessageCopyButton text={copyTarget} visible={hovered} />}
+        {copyTarget && <MessageCopyButton text={copyTarget} />}
         {hasDetails && contentExpanded && (
           <button
             type="button"
