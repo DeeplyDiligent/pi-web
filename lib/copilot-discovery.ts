@@ -56,6 +56,7 @@ export async function syncCopilotModels(
   runtime: ModelRuntime,
   options: CopilotDiscoveryOptions = {},
 ): Promise<CopilotDiscoveryResult> {
+  if (typeof runtime?.getRegisteredNativeProvider !== "function") return {};
   // Don't replace a project/plugin's custom Copilot implementation.
   const installed = state.installed.get(runtime);
   const registered = runtime.getRegisteredNativeProvider(COPILOT_PROVIDER);
