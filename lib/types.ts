@@ -166,6 +166,7 @@ export type ExtensionUiRequest =
       method: "input";
       title: string;
       placeholder?: string;
+      secret?: boolean;
       timeout?: number;
       expiresAt?: number;
     }

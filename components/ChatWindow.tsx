@@ -2092,6 +2092,7 @@ function ExtensionDialog({
 }) {
   const { t } = useI18n();
   const [value, setValue] = useState(request.method === "editor" ? request.prefill ?? "" : "");
+  const [showSecret, setShowSecret] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   // Dialogs open at the historical width and grow only when their own content cannot
   // fit (a code block or table that would scroll sideways), so no extension has to ask
@@ -2361,25 +2362,50 @@ function ExtensionDialog({
             </div>
           )}
           {request.method === "input" && (
-            <input
-              autoFocus
-              value={value}
-              placeholder={request.placeholder}
-              onChange={(e) => setValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) submitValue();
-              }}
-              style={{
-                width: "100%",
-                padding: "9px 10px",
-                borderRadius: 7,
-                border: "1px solid var(--border)",
-                background: "var(--bg-panel)",
-                color: "var(--text)",
-                outline: "none",
-                fontSize: 13,
-              }}
-            />
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input
+                autoFocus
+                type={request.secret && !showSecret ? "password" : "text"}
+                autoComplete={request.secret ? "off" : undefined}
+                spellCheck={request.secret ? false : undefined}
+                value={value}
+                placeholder={request.placeholder}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) submitValue();
+                }}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  width: "100%",
+                  padding: "9px 10px",
+                  borderRadius: 7,
+                  border: "1px solid var(--border)",
+                  background: "var(--bg-panel)",
+                  color: "var(--text)",
+                  outline: "none",
+                  fontSize: 13,
+                }}
+              />
+              {request.secret && (
+                <button
+                  type="button"
+                  onClick={() => setShowSecret((prev) => !prev)}
+                  style={{
+                    padding: "8px 10px",
+                    borderRadius: 7,
+                    border: "1px solid var(--border)",
+                    background: "var(--bg-panel)",
+                    color: "var(--text-muted)",
+                    cursor: "pointer",
+                    fontSize: 12,
+                    flexShrink: 0,
+                  }}
+                >
+                  {showSecret ? "Hide" : "Show"}
+                </button>
+              )}
+            </div>
           )}
           {request.method === "editor" && (
             <textarea

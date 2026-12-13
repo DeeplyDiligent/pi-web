@@ -858,7 +858,12 @@ export class ExtensionUiHost {
         opts?.signal,
       ),
       input: (title, placeholder, opts) => this.requestExtensionUi(
-        { method: "input", title, ...(placeholder !== undefined ? { placeholder } : {}) },
+        {
+          method: "input",
+          title,
+          ...(placeholder !== undefined ? { placeholder } : {}),
+          ...((opts as { secret?: boolean } | undefined)?.secret ? { secret: true } : {}),
+        },
         undefined,
         (response) => "value" in response ? response.value : undefined,
         opts?.timeout,
