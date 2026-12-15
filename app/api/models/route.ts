@@ -1,8 +1,7 @@
 import { existsSync } from "fs";
 import { stat } from "fs/promises";
 import { resolve } from "path";
-import type { SettingsManager } from "@earendil-works/pi-coding-agent";
-import { createModelSelectionServices } from "@/lib/model-runtime";
+import { getAgentDir, type SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import {
   loadModelsWithCache,
@@ -13,6 +12,8 @@ import {
 import { orderSelectorModels, resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { invalidateModelsCache } from "@/lib/models-cache";
+import { createSettingsManagerForCwd, getModelRuntimeForCwd } from "@/lib/model-runtime";
+import { syncCopilotModels } from "@/lib/copilot-discovery";
 import { providerDisplayNames, rememberProviderModels, withDeferredProviderModels } from "@/lib/deferred-provider-models";
 import { inferRemovedWorktree } from "@/lib/worktree";
 import { cwdMissingBody } from "@/lib/missing-cwd";
@@ -26,16 +27,22 @@ async function loadModels(cwd: string, scopeAll = false, forceCopilot = false): 
   const thinkingLevels: Record<string, string[]> = {};
   const thinkingLevelMaps: Record<string, Record<string, string | null>> = {};
 
-  const services = await createModelSelectionServices(cwd, { forceCopilot });
-  const copilot = services.copilotCatalog;
-  const modelError = services.modelRuntime.getError();
-  const settings: SettingsManager = services.settingsManager;
-  await rememberProviderModels(services.modelRuntime);
-  const providerNames = providerDisplayNames(services.modelRuntime);
+  const agentDir = getAgentDir();
+  // Gate untrusted project extensions and settings before picking or building
+  // a ModelRuntime (`createSettingsManagerForCwd`, `getModelRuntimeForCwd`).
+  const settings: SettingsManager = createSettingsManagerForCwd(cwd, agentDir);
+  const modelRuntime = await getModelRuntimeForCwd(cwd, settings, agentDir);
+  const copilot = await syncCopilotModels(modelRuntime, {
+    force: forceCopilot,
+    background: !forceCopilot,
+  });
+  await rememberProviderModels(modelRuntime);
+  const modelError = modelRuntime.getError();
+  const providerNames = providerDisplayNames(modelRuntime);
   // `enabledModels` supports globs and fuzzy patterns, so resolve it the same
   // way the CLI does instead of comparing pattern strings literally (#307).
   const scope = await resolveVisibleModels(
-    withDeferredProviderModels(services.modelRuntime),
+    withDeferredProviderModels(modelRuntime),
     scopeAll ? undefined : settings.getEnabledModels(),
   );
   const { visible, thinkingLevelPins, warnings } = scope;

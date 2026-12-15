@@ -663,11 +663,12 @@ const SessionRowView = memo(function SessionRowView({
     <>
       {forkTitle ? (
         <span className="session-tree-title has-fork-suffix">
-          <span className="session-tree-title-base">{forkTitle.base}</span>
+          {/* dir on the base, not the flex row: an RTL title must not move the suffix. */}
+          <span className="session-tree-title-base" dir="auto">{forkTitle.base}</span>
           <span className="session-tree-title-suffix">{forkTitle.suffix}</span>
         </span>
       ) : (
-        <span className="session-tree-title">{title}</span>
+        <span className="session-tree-title" dir="auto">{title}</span>
       )}
       {row.showProject && <span className="session-tree-project-label" title={row.project.root}>{row.project.name}</span>}
       {branch && (
@@ -807,6 +808,7 @@ function RenameInput({
     <input
       ref={inputRef}
       className="session-tree-rename"
+      dir="auto"
       value={value}
       aria-label={label}
       maxLength={maxLength}
