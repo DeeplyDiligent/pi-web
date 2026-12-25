@@ -95,7 +95,7 @@ test("the size container holds none of the bar's fixed panels, so they open wher
   assert.doesNotMatch(actions, /position: "fixed"/);
   const group = source.slice(source.indexOf('<div className="top-bar-actions"'), source.indexOf("</div>", source.indexOf('<div className="top-bar-actions"')));
   assert.doesNotMatch(group, /BranchNavigator|position: "fixed"/);
-  assert.match(source, /<\/div>\s*\)\}\s*\{!isMobile && renderMainFileToggle\(false\)\}\s*\{sessionHasBranches && \(\s*<BranchNavigator[^>]*containerRef=\{topBarRef\}/);
+  assert.match(source, /<\/div>\s*\)\}\s*\{!isMobile && \([\s\S]*?renderMainFileToggle\(false\)[\s\S]*?renderNewThreadButton\(false\)[\s\S]*?renderRefreshButton\(false\)[\s\S]*?\{sessionHasBranches && \(\s*<BranchNavigator[^>]*containerRef=\{topBarRef\}/);
 });
 
 test("the desktop's usage figures give way whole, the context use last", () => {

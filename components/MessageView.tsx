@@ -1038,7 +1038,7 @@ function BlockView({ block, isAnswerStart, searchTarget, toolResults, toolsNotRu
     return <div data-message-text data-answer-start={isAnswerStart ? "1" : undefined} data-search-target={searchTarget || undefined}><TextBlock block={block as TextContent} isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile} /></div>;
   }
   if (block.type === "thinking") {
-    return <ThinkingBlock block={block as ThinkingContent} duration={streamingDuration} startedAt={stepStartedAt} sessionId={sessionId} entryId={entryId} blockIndex={blockIndex} />;
+    return <ThinkingBlock block={block as ThinkingContent} duration={streamingDuration} startedAt={stepStartedAt} isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile} sessionId={sessionId} entryId={entryId} blockIndex={blockIndex} />;
   }
   if (block.type === "toolCall") {
     const tc = block as ToolCallContent;
@@ -1078,7 +1078,10 @@ function ThinkingText({ text: rawText }: { text: string }) {
  */
 const THINKING_TOGGLE_TOP = "calc(30px - var(--spacing) * 4)";
 
-export function ThinkingBlock({ block, duration, startedAt, sessionId, entryId, blockIndex }: {
+export function ThinkingBlock({ block, duration, startedAt, isStreaming, cwd, onOpenFile, sessionId, entryId, blockIndex }: {
+  isStreaming?: boolean;
+  cwd?: string;
+  onOpenFile?: (filePath: string) => void;
   block: ThinkingContent;
   duration?: number;
   /** When the response started (its request `timestamp`), for the duration's title. */
@@ -1210,7 +1213,9 @@ export function ThinkingBlock({ block, duration, startedAt, sessionId, entryId, 
           ) : ((block.deferred ? content ?? "" : block.thinking).length > 32768) ? (
             <ThinkingText text={block.deferred ? content ?? "" : block.thinking} />
           ) : (
-            <ThinkingText text={block.deferred ? content ?? "" : block.thinking} />
+            <SafeMarkdownBody className="markdown-thinking" isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile}>
+              {stripAnsi(block.deferred ? content ?? "" : block.thinking)}
+            </SafeMarkdownBody>
           )}
         </div>
       )}

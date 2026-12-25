@@ -200,7 +200,7 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
 
   // Android's Back closes what is on top, before the drawer under it.
   useBackToClose(!busy, onCancel);
-  useBackToClose(createOpen && !creating, closeCreateDialog);
+  useBackToClose(newFolderOpen && !newFolderBusy, () => setNewFolderOpen(false));
 
   if (!portalTarget) return null;
 

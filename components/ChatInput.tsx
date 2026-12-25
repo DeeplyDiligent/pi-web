@@ -41,6 +41,7 @@ import { isOutsideCwdPathQuery, lastPathSeparator } from "@/lib/at-path";
 import { copyText } from "@/lib/clipboard";
 import { useDebouncedQuery } from "@/hooks/useDebouncedQuery";
 import { extractHashQuery, filterSessionEntries, HASH_RESULT_LIMIT, type HashQueryMatch } from "@/lib/session-fuzzy";
+import { readListedSessions } from "@/lib/listed-sessions";
 import { canAddSessionReference, referenceTitle, withSessionReferences, type SessionReferenceTarget } from "@/lib/session-reference-target";
 import { formatShortRelativeTime } from "@/lib/i18n/format";
 import { getMarkdownListContinuation, getMarkdownListIndentEdit } from "@/lib/markdown-list-continuation";
@@ -1656,16 +1657,13 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
 
   // Load from the token, not the visible rows: a pasted #query needs the
   // catalogue before it can have a match. Esc still dismisses that token.
+  // Each opening takes the sidebar's list as it is then.
   useEffect(() => {
-    if (!hashTokenOpen || hashSessions !== null || hashFetchingRef.current) return;
+    if (!hashTokenOpen || hashFetchingRef.current) return;
     hashFetchingRef.current = true;
     setHashLoading(true);
-    fetch("/api/sessions")
-      .then((res) => {
-        if (!res.ok) throw new Error(`sessions fetch failed: ${res.status}`);
-        return res.json() as Promise<{ sessions?: SessionInfo[] }>;
-      })
-      .then((data) => setHashSessions(data.sessions ?? []))
+    readListedSessions()
+      .then(setHashSessions)
       .catch(() => {
         // Leave the menu empty; the next open retries.
       })
@@ -1673,7 +1671,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
         hashFetchingRef.current = false;
         setHashLoading(false);
       });
-  }, [hashTokenOpen, hashSessions]);
+  }, [hashTokenOpen]);
 
   const applyHashCompletion = useCallback((session: SessionInfo) => {
     if (!hashQuery) return;
@@ -2116,26 +2114,17 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
     autoGrowTextarea(ta);
   }, []);
 
-  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const items = Array.from(e.clipboardData?.items ?? []);
-    const fileItems = items.filter((item) => item.kind === "file");
-    if (!compact && fileItems.length) {
-      e.preventDefault();
-      const files = fileItems.map((item) => item.getAsFile()).filter((file): file is File => file !== null);
-      void processAttachmentFiles(files);
-      return;
-    }
-    pasteIntoComposer(e, {
-      compact,
-      processImageFiles: processAttachmentFiles,
-      pendingPasteRef,
-      valueRef,
-      setValue,
-      setHistoryMenuOpen,
-      updateAtQuery,
-      updateHashQuery,
-    });
-  }, [compact, processAttachmentFiles, updateAtQuery, updateHashQuery]);
+  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => pasteIntoComposer(e, {
+    compact,
+    processImageFiles,
+    onAttachFiles: processAttachmentFiles,
+    pendingPasteRef,
+    valueRef,
+    setValue,
+    setHistoryMenuOpen,
+    updateAtQuery,
+    updateHashQuery,
+  }), [compact, processImageFiles, processAttachmentFiles, updateAtQuery, updateHashQuery]);
 
   useEffect(() => {
     if (slashQuery === null) {
@@ -3107,143 +3096,12 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
               lineHeight: 1.6,
               fontFamily: "inherit",
               minHeight: compact ? 96 : isMobile ? 42 : 44,
-              maxHeight: isMobile ? "min(40dvh, 320px)" : COMPOSER_MAX_HEIGHT,
-              overflow: "auto",
+              maxHeight: COMPOSER_MAX_HEIGHT,
+              overflowX: "hidden",
+              overflowY: "hidden",
             }}
           />
 
-          {!compact && <>
-          <button
-            type="button"
-            onClick={() => {
-              if (speechStatus === "recording") void finishSpeechRecording();
-              else if (speechStatus === "idle") void startSpeechRecording();
-            }}
-            disabled={speechStatus === "starting" || speechStatus === "transcribing"}
-            title={speechStatus === "recording"
-              ? t("chat.speechStop")
-              : speechStatus === "starting"
-                ? t("chat.speechStarting")
-                : speechStatus === "transcribing"
-                  ? t("chat.speechTranscribing")
-                  : t("chat.speechStart")}
-            aria-label={speechStatus === "recording" ? t("chat.speechStop") : t("chat.speechStart")}
-            aria-pressed={speechStatus === "recording"}
-            style={{
-              display: "none",
-              width: 34,
-              height: 34,
-              flexShrink: 0,
-              alignSelf: "flex-end",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 0,
-              border: "none",
-              borderRadius: 9,
-              background: speechStatus === "recording" ? "rgba(239,68,68,0.14)" : "transparent",
-              color: speechStatus === "recording" ? "var(--danger)" : "var(--text-muted)",
-              cursor: speechStatus === "starting" || speechStatus === "transcribing" ? "wait" : "pointer",
-              opacity: speechStatus === "starting" || speechStatus === "transcribing" ? 0.65 : 1,
-              transition: "background 0.12s, color 0.12s",
-            }}
-          >
-            {speechStatus === "starting" || speechStatus === "transcribing" ? (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M12 3a9 9 0 1 1-9 9" />
-              </svg>
-            ) : (
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="9" y="2" width="6" height="12" rx="3" />
-                <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
-              </svg>
-            )}
-          </button>
-
-          {isStreaming && !bashMode ? (
-            <div style={{ display: "none", alignItems: "center", gap: 6, flexShrink: 0, alignSelf: "flex-end" }}>
-              {onSteer && (
-                <button
-                  onClick={() => sendQueued("steer")}
-                  disabled={!canQueueStreamingMessage}
-                  title={holdsMessages ? t("chat.waitingForAnswer") : t("chat.steerHint")}
-                  aria-label={t("chat.steer")}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 5,
-                    ...runButtonFit,
-                    background: canQueueStreamingMessage ? "rgba(234,179,8,0.12)" : "none",
-                    border: "1px solid rgba(234,179,8,0.35)",
-                    borderRadius: 8,
-                    color: canQueueStreamingMessage ? "rgba(180,130,0,1)" : "var(--text-dim)",
-                    cursor: canQueueStreamingMessage ? "pointer" : "not-allowed",
-                    fontSize: 13, fontWeight: 600, letterSpacing: "-0.01em",
-                  }}
-                >
-                  <svg width="12" height={runIconHeight} viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 1 L9 5 L5 9" /><line x1="1" y1="5" x2="9" y2="5" />
-                  </svg>
-                  <span className="chat-composer-run-label">{t("chat.steer")}</span>
-                </button>
-              )}
-              {onFollowUp && (
-                <button
-                  onClick={() => sendQueued("followup")}
-                  disabled={!canQueueStreamingMessage}
-                  title={holdsMessages
-                    ? t("chat.waitingForAnswer")
-                    : `${t("chat.followUpHint")} (${enterSendMode === "ctrlEnter" ? "Ctrl/Cmd+" : ""}Alt/Option+Enter)`}
-                  aria-label={t("chat.followUp")}
-                  aria-keyshortcuts={enterSendMode === "ctrlEnter" ? "Control+Alt+Enter Meta+Alt+Enter" : "Alt+Enter"}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 5,
-                    ...runButtonFit,
-                    background: canQueueStreamingMessage ? "rgba(129,140,248,0.12)" : "none",
-                    border: "1px solid rgba(129,140,248,0.35)",
-                    borderRadius: 8,
-                    color: canQueueStreamingMessage ? "rgba(99,102,241,1)" : "var(--text-dim)",
-                    cursor: canQueueStreamingMessage ? "pointer" : "not-allowed",
-                    fontSize: 13, fontWeight: 600, letterSpacing: "-0.01em",
-                  }}
-                >
-                  <svg width="12" height={runIconHeight} viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="5" y1="1" x2="5" y2="6" /><polyline points="2.5 3.5 5 1 7.5 3.5" />
-                    <line x1="2" y1="9" x2="8" y2="9" />
-                  </svg>
-                  <span className="chat-composer-run-label">{t("chat.followUp")}</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <button
-              onClick={handleSpeechAwareSend}
-              disabled={attachmentUploadCount > 0 || speechStatus === "transcribing" || (speechStatus === "idle" && !value.trim() && !attachedImages.length)}
-              title={t("chat.send")}
-              aria-label={t("chat.send")}
-              style={{
-                display: "none",
-                flexShrink: 0,
-                alignSelf: "flex-end",
-                alignItems: "center", gap: 6,
-                padding: "7px 14px",
-                background: (value.trim() || attachedImages.length) ? "var(--accent)" : "var(--bg-panel)",
-                border: "none",
-                borderRadius: 8,
-                color: (value.trim() || attachedImages.length) ? "var(--accent-contrast)" : "var(--text-dim)",
-                cursor: (value.trim() || attachedImages.length) ? "pointer" : "not-allowed",
-                fontSize: 13,
-                fontWeight: 600,
-                letterSpacing: "-0.01em",
-                boxShadow: (value.trim() || attachedImages.length) ? "0 1px 3px color-mix(in srgb, var(--accent) 25%, transparent)" : "none",
-                transition: "background 0.15s, box-shadow 0.15s",
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="2" y1="7" x2="11" y2="7" />
-                <polyline points="7.5 3 12 7 7.5 11" />
-              </svg>
-              {!isMobile && t("chat.send")}
-            </button>
-          )}
-          </>}
           </div>
         </div>
 
@@ -3391,11 +3249,10 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                   <path d="M21 12a9 9 0 1 1-2.64-6.36" />
                 </svg>
               ) : (
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                <svg width={isMobile ? 18 : 15} height={isMobile ? 18 : 15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
                 </svg>
               )}
-
             </button>
             {/* Model selector - visible always, busy while a switch is pending; a switch during a run applies from its next request */}
             {(modelOptions.length > 0 || model || modelError) && onModelChange && (
@@ -3889,6 +3746,13 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
           </div>}
 
           <div className="chat-composer-primary-actions">
+            {isStreaming && stopInRunRow && (
+              <button type="button" className="chat-composer-queue-action" onClick={onAbort}
+                title={t("chat.stopAgent")} aria-label={t("chat.stop")}
+                style={{ color: "var(--danger)", marginInlineEnd: "auto" }}>
+                <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="currentColor" /></svg>
+              </button>
+            )}
             {isStreaming && !bashMode && onSideChat && (
               <button type="button" className="chat-composer-queue-action chat-composer-side"
                 onClick={sendToSideChat}
@@ -3907,7 +3771,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                     className="chat-composer-queue-action chat-composer-steer"
                     onClick={() => sendQueued("steer")}
                     disabled={!canQueueStreamingMessage}
-                    title={t("chat.steerHint")}
+                    title={holdsMessages ? t("chat.waitingForAnswer") : t("chat.steerHint")}
                     aria-label={t("chat.steer")}
                   >
                     <svg width="15" height="15" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -3922,8 +3786,8 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                     className="chat-composer-queue-action chat-composer-followup"
                     onClick={() => sendQueued("followup")}
                     disabled={!canQueueStreamingMessage}
-                    title={`${t("chat.followUpHint")} (${isMobile ? "Ctrl/Cmd+" : ""}Alt/Option+Enter)`}
-                    aria-keyshortcuts={isMobile ? "Control+Alt+Enter Meta+Alt+Enter" : "Alt+Enter"}
+                    title={holdsMessages ? t("chat.waitingForAnswer") : `${t("chat.followUpHint")} (${enterSendMode === "ctrlEnter" ? "Ctrl/Cmd+" : ""}Alt/Option+Enter)`}
+                    aria-keyshortcuts={enterSendMode === "ctrlEnter" ? "Control+Alt+Enter Meta+Alt+Enter" : "Alt+Enter"}
                     aria-label={t("chat.followUp")}
                   >
                     <svg width="15" height="15" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

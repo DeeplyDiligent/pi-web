@@ -42,8 +42,8 @@ test("keeps the Agents panel open while switching sessions and positions it at t
 
 test("only renders branch toolbar controls for sessions with branches", () => {
   assert.match(source, /const sessionHasBranches = hasSessionBranches\(branchTree\)/);
-  assert.match(source, /\{sessionHasBranches && \(mobile \? \(/);
-  assert.match(source, /\{isMobile && sessionHasBranches && \(/);
+  assert.match(source, /\{sessionHasBranches && \([\s\S]*?data-top-panel-button="branches"/);
+  assert.match(source, /\{sessionHasBranches && \(\s*<BranchNavigator/);
   assert.match(source, /panel === "branches" \? null : panel/);
 });
 
@@ -93,7 +93,7 @@ test("keeps the mobile action layer open after using an expanded action", () => 
     assert.match(handler, /setMobileToolbarMoreOpen\(true\)/);
   }
 
-  assert.match(source, /toggleTopPanel\("branches", true\)/);
+  assert.match(source, /toggleTopPanel\("branches", mobile\)/);
   assert.match(source, /handleSystemInfoToggle\("system", mobile\)/);
   assert.match(source, /handleSystemInfoToggle\("tools", mobile\)/);
   assert.match(source, /onClick=\{\(\) => toggleTopPanel\("session"\)\}/);

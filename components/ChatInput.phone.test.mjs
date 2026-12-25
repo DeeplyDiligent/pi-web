@@ -26,8 +26,9 @@ function render(props) {
   const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(ChatInput, {
     onSend() {}, onAbort() {}, onSteer() {}, onFollowUp() {}, onSideChat() {}, ...props,
   })));
-  const [row, controls] = html.split('class="chat-input-controls"');
-  const buttons = row.slice(row.indexOf("<textarea")).matchAll(/<button\b[^>]*aria-label="([^"]+)"/g);
+  const controls = html.slice(html.indexOf('class="chat-composer-secondary-menu"'), html.indexOf('class="chat-composer-primary-actions"'));
+  const row = html.slice(html.indexOf('class="chat-composer-primary-actions"'));
+  const buttons = row.matchAll(/<button\b[^>]*aria-label="([^"]+)"/g);
   return { row: [...buttons].map((match) => match[1]), controls };
 }
 

@@ -544,7 +544,7 @@ function normalizeInlineLatexMath(line: string): string {
     "\\(",
     "\\",
     inlineLatexMathPattern,
-    ([match, math]) => (math.trim() ? `$${math}$` : match),
+    ([match, math]) => (math.trim() ? `$${math.trim()}$` : match),
     isProtected,
   );
 }
