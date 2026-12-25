@@ -32,6 +32,9 @@ concurrency:
 
 jobs:
   build:
+    # This fork retains its frozen Demo workflow; upstream's combined Pages
+    # publisher must not replace it or require a second Pages environment.
+    if: github.repository == 'agegr/pi-web'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -78,7 +81,7 @@ jobs:
           path: _site
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.repository == 'agegr/pi-web' && github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

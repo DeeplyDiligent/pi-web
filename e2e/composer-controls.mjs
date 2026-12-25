@@ -44,7 +44,12 @@ export async function checkComposerControls(page, { base, sessionId }) {
           "the menu must fit the composer toolbar, not the ellipsis button");
         assert.ok(bounds.top >= 0 && bounds.bottom < bounds.toolbarTop && bounds.bottom <= bounds.viewportHeight,
           "the menu must remain above the composer and within the screen");
-        if (streaming) assert.equal(await menu.getByRole("button", { name: "Stop", exact: true }).isVisible(), true);
+        if (streaming) {
+          // The reconciled phone layout keeps Stop in the always-visible card action row,
+          // not in the folded secondary controls. Both survive opening the menu.
+          assert.equal(await composer.locator(".chat-composer-primary-actions").getByRole("button", { name: "Stop", exact: true }).isVisible(), true);
+          assert.equal(await menu.getByRole("button", { name: "Stop", exact: true }).count(), 0);
+        }
         await menu.getByRole("button", { name: "Collapse controls", exact: true }).click();
         await menu.waitFor({ state: "hidden" });
         await more.click();
