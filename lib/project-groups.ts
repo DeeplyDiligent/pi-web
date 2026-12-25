@@ -43,6 +43,17 @@ export function getNewThreadProjects(sessions: readonly SessionInfo[], currentCw
   return [current, ...choices];
 }
 
+/**
+ * The project a tab with nothing to open starts in, or null to wait. A summary
+ * row whose file changed carries the file's mtime, and just opening a session
+ * writes to its file, so until the details come (or fail, or are late:
+ * `detailsSettled`) the newest file need not be the newest work.
+ */
+export function initialProjectRoot(sessions: readonly SessionInfo[], detailsSettled: boolean): string | null {
+  if (!detailsSettled && sessions.some((session) => session.detailsPending)) return null;
+  return getRecentProjects(sessions)[0]?.root ?? null;
+}
+
 export function getProjectActivity(
   sessions: readonly SessionInfo[],
   runningSessionIds: ReadonlySet<string>,

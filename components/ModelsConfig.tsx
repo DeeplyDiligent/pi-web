@@ -3,12 +3,13 @@
 import type { MessageKey } from "@/lib/i18n/types";
 import { LLAMA_CPP_PROVIDER_ID } from "@/lib/provider-listing";
 import { useState, useEffect, useCallback, useId, useMemo, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
+import { useBackToClose } from "@/hooks/useBackToClose";
 import { useI18n } from "@/hooks/useI18n";
 import type { ModelCatalogPreset, ModelCatalogRecommendation } from "@/lib/model-catalog";
 import type { DiscoveredModel } from "@/lib/model-discovery";
 import { ContextWindowError, normalizeContextWindowOverrides, withContextWindowOverride } from "@/lib/model-context";
 import { sameModelsConfigDraft } from "@/lib/settings-draft";
-import { checkProviderEntries, ProviderEntryError, type ProviderEntryProblem } from "@/lib/model-provider-check";
+import { checkProviderEntries, isOverridesOnly, ProviderEntryError, type ProviderEntryProblem } from "@/lib/model-provider-check";
 import { checkImageMaxBytes, DEFAULT_IMAGE_MAX_BYTES, formatImageBytes, ImageMaxBytesError, imageMaxBytes, parseImageMaxBytes, withImageMaxBytes } from "@/lib/model-image-limits";
 import { checkSamplingParams, parseSamplingParamsText, samplingParamsApply, SamplingParamsError, samplingParamsText, syncSamplingParamsText, validSamplingParams, type SamplingParamsField } from "@/lib/model-sampling-params";
 import { isRecord } from "@/lib/is-record";
@@ -16,6 +17,7 @@ import type { ModelContextSettings } from "./ModelContextWindow";
 import {
   getLastSettingsSelection,
   setLastSettingsSelection,
+  type ModelsSettingsTarget,
 } from "@/lib/settings-navigation";
 import {
   hasModelCostDraftValue,
@@ -216,15 +218,6 @@ function customSelectionExists(config: ModelsJson, selection: Selection): boolea
   if (selection.type === "provider") return Boolean(config.providers?.[selection.name]);
   if (selection.type !== "model") return true;
   return Boolean(config.providers?.[selection.providerName]?.models?.[selection.index]);
-}
-
-/**
- * An entry holding only model overrides belongs to its managed provider. An
- * empty `modelOverrides` overrides nothing and pi refuses it, so that entry
- * stays a listed custom provider Save can select to be deleted (#1353).
- */
-function isOverridesOnly(entry: ProviderEntry): boolean {
-  return Object.keys(entry).length === 1 && Object.keys(entry.modelOverrides ?? {}).length > 0;
 }
 
 const API_OPTIONS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"] as const;
@@ -1824,7 +1817,6 @@ function ApiKeyDetail({ provider, onRefresh, enabledModels, contextSettings }: {
       setApiKey("");
       if (llama) {
         setServerUrl("");
-        enabledModels.refresh();
         if (!d.catalog?.completed) setError(t(d.catalog?.reason === "offline" ? "models.catalogOffline" : "models.catalogUnreachable"));
       }
       setSavedOk(true);
@@ -1965,6 +1957,8 @@ function AddProviderPicker({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setTimeout(() => inputRef.current?.focus(), 30); }, []);
+  // Android's Back closes the picker, not Settings under it.
+  useBackToClose(true, onClose);
 
   const q = search.trim().toLowerCase();
 
@@ -2092,8 +2086,10 @@ function AddProviderPicker({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyChange }: {
+export function ModelsConfig({ onClose, embedded = false, cwd = null, initialTarget = null, onDirtyChange }: {
   onClose: () => void; embedded?: boolean; cwd?: string | null;
+  /** The pane to open on instead of the remembered one, or the Add provider picker. */
+  initialTarget?: ModelsSettingsTarget | null;
   /** Reports whether closing Settings would discard a models.json draft. */
   onDirtyChange?: (dirty: boolean) => void;
 }) {
@@ -2112,7 +2108,9 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
   // would not contain the file's providers, and a save replaces the whole file.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
-  const [selection, setSelection] = useState<Selection | null>(readRememberedSelection);
+  const [selection, setSelection] = useState<Selection | null>(() => initialTarget && initialTarget.type !== "add-provider"
+    ? { type: initialTarget.type, providerId: initialTarget.providerId }
+    : readRememberedSelection());
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([]);
   const [apiKeyProviders, setApiKeyProviders] = useState<ApiKeyProvider[]>([]);
   /** Runtime display names of every provider, including ones with no chat models. */
@@ -2121,7 +2119,14 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
   const [savedNames, setSavedNames] = useState<Map<string, string>>(() => new Map());
   /** Set once the provider lists have answered; until then an overrides-only entry may be a managed provider's. */
   const [authListed, setAuthListed] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(initialTarget?.type === "add-provider");
+  // A provider's pane asked for is the detail, on a phone too, as a row's click opens it.
+  const openTargetDetailRef = useRef(initialTarget !== null && initialTarget.type !== "add-provider");
+  useEffect(() => {
+    if (!openTargetDetailRef.current) return;
+    openTargetDetailRef.current = false;
+    openDetail();
+  }, [openDetail]);
   /** Provider ids as models.json has them on disk, and where renames moved them. */
   const savedProvidersRef = useRef<Set<string>>(new Set());
   const renamesRef = useRef<Map<string, string>>(new Map());
@@ -2163,6 +2168,13 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
     })
     .catch(() => false)
     .finally(() => setAuthListed(true)), []);
+
+  // A key or a sign-in decides which providers have models, so the switches are read again too.
+  const { refresh: refreshEnabledModels } = enabledModels;
+  const refreshAfterAuthChange = useCallback(() => {
+    void refreshAuthProviders();
+    refreshEnabledModels();
+  }, [refreshAuthProviders, refreshEnabledModels]);
 
   useEffect(() => {
     fetch("/api/models-config")
@@ -2573,12 +2585,12 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
     if (selection.type === "oauth") {
       const p = oauthProviders.find((p) => p.id === selection.providerId);
       if (!p) return null;
-      return <OAuthDetail key={p.id} provider={p} onRefresh={refreshAuthProviders} enabledModels={enabledModels} contextSettings={contextSettings(p.id)} />;
+      return <OAuthDetail key={p.id} provider={p} onRefresh={refreshAfterAuthChange} enabledModels={enabledModels} contextSettings={contextSettings(p.id)} />;
     }
     if (selection.type === "apikey") {
       const p = apiKeyProviders.find((p) => p.id === selection.providerId);
       if (!p) return null;
-      return <ApiKeyDetail key={p.id} provider={p} onRefresh={refreshAuthProviders} enabledModels={enabledModels} contextSettings={contextSettings(p.id)} />;
+      return <ApiKeyDetail key={p.id} provider={p} onRefresh={refreshAfterAuthChange} enabledModels={enabledModels} contextSettings={contextSettings(p.id)} />;
     }
     if (selection.type === "provider") {
       const provider = config.providers?.[selection.name];
@@ -2858,7 +2870,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onDirtyCha
           <ConfigButton
             variant="primary"
             onClick={handleSave}
-            disabled={saving || savedOk || loadError !== null}
+            disabled={saving || savedOk || !dirty}
             className={savedOk ? "is-success" : undefined}
           >
             {savedOk && (

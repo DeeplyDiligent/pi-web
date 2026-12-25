@@ -2,8 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   isApiRequestAllowed,
   isApiRequestHostAllowed,
+  isHtmlPreviewRequest,
 } from "@/lib/request-security";
 import { pageFramingHeaders } from "@/lib/frame-ancestors";
+import { SIGNED_OUT_CODE } from "@/lib/login-destination";
 import {
   isValidSessionToken,
   isWebPasswordEnabled,
@@ -27,6 +29,13 @@ export function proxy(request: NextRequest) {
 }
 
 function routeRequest(request: NextRequest): NextResponse {
+  // Opaque-origin previews authorize with a bounded token, not a session cookie.
+  // Keep the Host check against DNS rebinding on this narrow GET/HEAD exception.
+  if (isHtmlPreviewRequest(request)) {
+    return isApiRequestHostAllowed(request)
+      ? NextResponse.next()
+      : NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
+  }
   const pathname = request.nextUrl.pathname;
   const isApiRequest = isApiPath(pathname);
   const isTrustedRequest = isApiRequest
@@ -46,11 +55,12 @@ function routeRequest(request: NextRequest): NextResponse {
     && !isValidSessionToken(request.cookies.get(PI_WEB_SESSION_COOKIE)?.value)
   ) {
     return NextResponse.json(
-      { error: "Authentication required" },
+      { error: "Authentication required", code: SIGNED_OUT_CODE },
       { status: 401, headers: { "Cache-Control": "no-store" } },
     );
   }
 
+  // The public sign-in shell preserves session URLs; Basic stays disabled.
   if (!isWebPasswordEnabled(password) && pathname === "/login") {
     return NextResponse.redirect(new URL("/", request.url));
   }

@@ -13,7 +13,7 @@ The script starts and stops its own Turbopack dev server on an available
 loopback port. Run it in a checkout without an active dev server; Next.js
 shares `.next/dev/lock` within a checkout. All fixtures are created before
 startup in a temporary `PI_CODING_AGENT_DIR` and removed on completion.
-No model credentials or existing Pi sessions are needed. Git is required for
+No model credentials or existing Pi sessions are needed: the fixture provides a model that is never called so fresh composers do not show onboarding. Git is required for
 the linked-worktree fixture. History and navigation tests create every browser
 profile through `createE2eContext()` in `browser-context.mjs`, which stubs only
 `/api/speech/warm`: hosted runners have no local Foundry speech model. The stub
@@ -46,6 +46,8 @@ Coverage:
 - On a desktop the sidebar shows the files below the sessions; Settings ›
   General › File browser brings back the Sessions | Files tabs and returns,
   without remounting the file tree (its file search keeps its query).
+- The Files height and both panel widths survive a reload independently in
+  each browser tab. A fresh tab starts with the last sizes the user chose.
 - Unknown sessions and paths outside the fixture project are rejected.
 - Settings › General's theme swatches (`themes.mjs`, a desktop and two phone
   widths, each in its own context): every theme applies its palette, class and

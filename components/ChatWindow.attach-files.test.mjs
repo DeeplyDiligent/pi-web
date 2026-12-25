@@ -84,7 +84,7 @@ test("a dropped folder uploads with its subfolders and is mentioned once (#1786)
   // A top-level image still attaches; one inside the folder is part of the folder.
   assert.deepEqual(calls.images, [photo]);
   assert.deepEqual(calls.uploads, [["/project", ["data/a.csv", "data/sub/b.csv", "data/photo.png"], "skip"]]);
-  assert.deepEqual(calls.mentions, ["@data/ "]);
+  assert.deepEqual(calls.mentions, ["data/ "]);
 });
 
 test("a drop over the upload limit is refused before anything is sent (#1786)", async () => {

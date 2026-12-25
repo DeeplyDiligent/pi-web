@@ -6,7 +6,7 @@ const { forgetRequestedCursor, loadOlderHistoryPage, onHistorySentinel } = await
 // Mounts the observer effect with the given history state; `reachTop()` is the
 // sentinel coming into view, `render(cursor)` the next cursor rendering.
 function mount({ hasEarlierMessages, landed = true, carMode = false }) {
-  const calls = { visibleCount: 50, loads: [] };
+  const calls = { visibleCount: 50, loads: [], anchors: 0 };
   const context = {
     carMode, sentinel: {}, scrollContainerRef: { current: { scrollHeight: 4000, scrollTop: 0 } },
     loadingOlderRef: { current: false }, prevScrollDistanceRef: { current: null }, requestedCursorRef: { current: null },
@@ -26,9 +26,8 @@ function mount({ hasEarlierMessages, landed = true, carMode = false }) {
       return;
     }
     observed = (entries) => onHistorySentinel(entries, {
-      container: context.scrollContainerRef.current,
       loadingOlderRef: context.loadingOlderRef,
-      prevScrollDistanceRef: context.prevScrollDistanceRef,
+      captureScrollAnchor: () => { calls.anchors += 1; },
       requestedCursorRef: context.requestedCursorRef,
       hasEarlierMessages: context.hasEarlierMessages,
       historyCursor,
@@ -55,9 +54,9 @@ function mount({ hasEarlierMessages, landed = true, carMode = false }) {
 }
 
 async function reachTop(state) {
-  const { calls, context, reachTop: report } = mount(state);
+  const { calls, reachTop: report } = mount(state);
   await report();
-  return { ...calls, scrollDistance: context.prevScrollDistanceRef.current };
+  return calls;
 }
 
 const cursors = (calls) => calls.loads.map((args) => args[2]);
@@ -69,12 +68,13 @@ test("normal pagination is paused while its transcript is hidden in car mode", (
 });
 
 test("with every message loaded, reaching the top widens the window over rows still hidden", async () => {
-  assert.deepEqual(await reachTop({ hasEarlierMessages: false }), { visibleCount: 100, loads: [], scrollDistance: 4000 });
+  assert.deepEqual(await reachTop({ hasEarlierMessages: false }), { visibleCount: 100, loads: [], anchors: 1 });
 });
 
 test("with older history on the server, reaching the top fetches the previous page", async () => {
-  const { visibleCount, loads } = await reachTop({ hasEarlierMessages: true });
+  const { visibleCount, loads, anchors } = await reachTop({ hasEarlierMessages: true });
   assert.equal(visibleCount, 50);
+  assert.equal(anchors, 1);
   assert.deepEqual(loads.map((args) => [...args]), [["a", "leaf", "older", undefined]]);
 });
 
@@ -83,6 +83,7 @@ test("a report before the next cursor renders does not fetch the landed page aga
   await chat.reachTop();
   await chat.reachTop();
   assert.deepEqual(cursors(chat.calls), ["older"]);
+  assert.equal(chat.calls.anchors, 1);
   chat.render("oldest");
   await chat.reachTop();
   assert.deepEqual(cursors(chat.calls), ["older", "oldest"]);
